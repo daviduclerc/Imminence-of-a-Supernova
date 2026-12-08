@@ -213,6 +213,7 @@ public class PlayerController : MonoBehaviour
         rodaCores = GetComponent<ColorWheelUI>();
         if (rodaCores != null) { rodaCores.Cancelar(); Destroy(rodaCores); rodaCores = null; }
         PocoGravitacional.Reiniciar();
+        if (GetComponent<SolarPowerUps>() == null) gameObject.AddComponent<SolarPowerUps>();
 
     }
 
@@ -576,6 +577,11 @@ public class PlayerController : MonoBehaviour
     public bool ReceberDano(float quantidade)
     {
         if (morto || Invencivel || Vida <= 0f || GameManager.Instancia?.EmResultado == true) return false;
+        if (quantidade > 0f && GameManager.Instancia != null && GameManager.Instancia.ConsumirEscudo())
+        {
+            FicarInvencivel(DuracaoInvulnerabilidadeDano);
+            return false;
+        }
         Vida = Mathf.Max(0f, Vida - Mathf.Max(0f, quantidade));
         FicarInvencivel(DuracaoInvulnerabilidadeDano);
         if (Vida <= 0f) Morrer();

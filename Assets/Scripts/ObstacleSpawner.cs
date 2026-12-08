@@ -74,6 +74,18 @@ public class ObstacleSpawner : MonoBehaviour
     int Faixas => jogador.quantidadeFaixas;
     float MeiaPista => Faixas * jogador.larguraFaixa / 2f;
 
+    [Header("Power-ups solares")]
+    public float intervaloPowerUp = 85f;
+    public float alcanceIma = 7f;
+    float proximoPowerUpZ;
+    int indicePowerUp;
+    void CriarPowerUp(int faixa, float z)
+    {
+        PoderSolar poder = (PoderSolar)(indicePowerUp++ % 3);
+        var obj = SolarPowerUps.CriarColetavel(transform, new Vector3(jogador.PosicaoXDaFaixa(faixa), 0.65f, z), poder);
+        var item = Registrar(obj, TipoItem.PowerUp, Vector3.one * 1.05f);
+        item.poder = poder;
+    }
     void Start()
     {
         float z = jogador.transform.position.z;
@@ -84,6 +96,8 @@ public class ObstacleSpawner : MonoBehaviour
         proximoZ = z + inicioLivre;
         proximoEstilingueZ = z + Random.Range(220f, 320f);
         proximoBuracoZ = z;
+        CriarPowerUp(Faixas / 2, z + Mathf.Max(5f, inicioLivre * 0.45f));
+        proximoPowerUpZ = z + Mathf.Max(25f, intervaloPowerUp);
     }
 
     void Update()
@@ -166,6 +180,11 @@ public class ObstacleSpawner : MonoBehaviour
             if (item.girar) t.Rotate(0f, 180f * Time.deltaTime, 0f, Space.World);
 
             if (!jogando) continue;
+
+            // O ímã respeita a cor da moeda; não cria coleta dupla nem dano involuntário.
+            if (item.tipo == TipoItem.Moeda && item.corId == jogador.CorId && jogo.RestantePoder(PoderSolar.Ima) > 0 &&
+                Vector3.Distance(t.position, caixaJogador.center) <= alcanceIma)
+                t.position = Vector3.MoveTowards(t.position, caixaJogador.center, (jogo.Velocidade + 20f) * Time.deltaTime);
 
             // Estilingue gravitacional: avalia a passagem quando o Sol chega ao lado do asteroide.
             if (item.tipo == TipoItem.Estilingue)
@@ -254,6 +273,10 @@ public class ObstacleSpawner : MonoBehaviour
 
             switch (item.tipo)
             {
+                case TipoItem.PowerUp:
+                    jogo.AtivarPoder(item.poder);
+                    Remover(i);
+                    break;
                 case TipoItem.Moeda:
                 {
                     bool corCorreta = item.corId == jogador.CorId;
@@ -358,7 +381,12 @@ public class ObstacleSpawner : MonoBehaviour
         }
 
         float zMeio = z + espaco / 2f;
-        if (espaco > 14f && Random.value < 0.3f)
+        if (espaco > 14f && zMeio >= proximoPowerUpZ)
+        {
+            CriarPowerUp(faixaRota, zMeio);
+            proximoPowerUpZ = zMeio + Mathf.Max(25f, intervaloPowerUp);
+        }
+        else if (espaco > 14f && Random.value < 0.3f)
         {
             CriarMoedas(Random.Range(0, Faixas), zMeio, Obst.Nenhum, vel);
         }
@@ -583,7 +611,7 @@ public class ObstacleSpawner : MonoBehaviour
         proximaFileiraDeMoedasDaChuva = Mathf.Max(proximoZ, jogador.transform.position.z + 18f);
         for (int i = itens.Count - 1; i >= 0; i--)
         {
-            if (itens[i] == null || itens[i].tipo != TipoItem.Obstaculo) continue;
+            if (itens[i] == null || (itens[i].tipo != TipoItem.Obstaculo && itens[i].tipo != TipoItem.PowerUp)) continue;
             itens[i].gameObject.SetActive(false);
             Remover(i);
         }
@@ -604,6 +632,7 @@ public class ObstacleSpawner : MonoBehaviour
         float margem = Mathf.Min(distanciaVisao - 1f, jogo.VelocidadePrevista(45f) * 1.4f + 5f);
         proximoZ = jogador.transform.position.z + Mathf.Max(4f, margem);
         proximoInimigo = Mathf.Max(proximoInimigo, jogo.TempoDeJogo + 4f);
+        proximoPowerUpZ = proximoZ + 10f;
     }
 
     /// <summary>Gera um meteoro que cai numa faixa, com espaço para desviar.</summary>

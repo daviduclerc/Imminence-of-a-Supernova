@@ -82,6 +82,25 @@ public class GameManager : MonoBehaviour
     AudioClip somMoeda, somPulo, somBatida, somBonus, somCor, somTiro, somGravidade, somEstilingue, somTravessia;
     GUIStyle estilo;
 
+    [Header("Power-ups solares")]
+    public float duracaoEscudo = 10f, duracaoDobro = 15f, duracaoIma = 10f;
+    readonly float[] fimPoder = new float[3];
+    public float RestantePoder(PoderSolar p) => Mathf.Max(0f, fimPoder[(int)p] - TempoDeJogo);
+    public int MultiplicadorPontos => RestantePoder(PoderSolar.Dobro) > 0 ? 2 : 1;
+    public void AtivarPoder(PoderSolar p)
+    {
+        if (Estado != EstadoJogo.Jogando) return;
+        float duracao = p == PoderSolar.Escudo ? duracaoEscudo : p == PoderSolar.Dobro ? duracaoDobro : duracaoIma;
+        fimPoder[(int)p] = TempoDeJogo + Mathf.Max(0f, duracao);
+        Tocar(somBonus, 0.6f);
+    }
+    public bool ConsumirEscudo()
+    {
+        if (Estado != EstadoJogo.Jogando || RestantePoder(PoderSolar.Escudo) <= 0) return false;
+        fimPoder[(int)PoderSolar.Escudo] = 0;
+        return true;
+    }
+
     void Awake()
     {
         Instancia = this;
@@ -142,7 +161,7 @@ public class GameManager : MonoBehaviour
                     ref velocidadeEstilingue, 0.25f, Mathf.Infinity, Time.deltaTime);
                 float multiplicadorPulso = 1f + GanhoMaximoPulso * impulsoSuave + 0.30f * estilingueSuave;
                 Velocidade = Mathf.Min(velocidadeMaxima * multiplicadorPulso, velocidadeBase * multiplicadorPulso);
-                Pontos += Velocidade * Time.deltaTime;
+                Pontos += Velocidade * Time.deltaTime * MultiplicadorPontos;
 
                 Estabilidade = Mathf.Max(0f, Estabilidade - perdaEstabilidadePorSegundo * Time.deltaTime);
                 if (Estabilidade <= 0f)
@@ -243,7 +262,7 @@ public class GameManager : MonoBehaviour
     {
         if (Estado != EstadoJogo.Jogando) return;
         Moedas++;
-        Pontos += pontosPorMoeda;
+        Pontos += pontosPorMoeda * MultiplicadorPontos;
         if (corCorreta)
         {
             Estabilidade = Mathf.Min(100f, Estabilidade + estabilidadePorMoeda);
@@ -282,7 +301,7 @@ public class GameManager : MonoBehaviour
     public int Estilingue(int pontosBase, float forca)
     {
         if (Estado != EstadoJogo.Jogando) return 0;
-        int ganho = pontosBase;
+        int ganho = pontosBase * MultiplicadorPontos;
         Pontos += ganho;
         forcaEstilingue = Mathf.Clamp01(Mathf.Max(forca, tempoEstilingue > 0f ? forcaEstilingue : 0f));
         tempoEstilingue = 1.4f + 0.6f * forca;
@@ -294,7 +313,7 @@ public class GameManager : MonoBehaviour
     public int BonusGravitacional(int pontosBase)
     {
         if (Estado != EstadoJogo.Jogando) return 0;
-        int ganho = pontosBase;
+        int ganho = pontosBase * MultiplicadorPontos;
         Pontos += ganho;
         Tocar(somBonus, 0.4f);
         return ganho;
@@ -305,7 +324,7 @@ public class GameManager : MonoBehaviour
     /// <summary>Atravessou uma parede com a cor certa.</summary>
     public void BonusDeCor()
     {
-        Pontos += pontosPorParedeDeCor;
+        Pontos += pontosPorParedeDeCor * MultiplicadorPontos;
         Tocar(somBonus, 0.5f);
     }
 

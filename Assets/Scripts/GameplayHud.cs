@@ -9,7 +9,7 @@ public sealed class GameplayHud : MonoBehaviour
 {
     const float Largura = 300f;
     const float Margem = 16f;
-    const float AlturaBase = 124f;
+    const float AlturaBase = 144f;
     const float LarguraVitais = 384f;
     const float AlturaVitais = 188f;
     const float AlturaDoAlerta = 36f;
@@ -28,7 +28,7 @@ public sealed class GameplayHud : MonoBehaviour
     PlayerController jogador;
     RectTransform raiz, areaSegura, painel, painelVitais;
     Image moldura, brilhoTopo, iconeMoeda;
-    Text textoPontos, textoMoedas, textoRecorde, textoMetas, rotuloVida, percentualVida, percentualEstabilidade;
+    Text textoPontos, textoMoedas, textoRecorde, textoMetas, textoPowerUps, rotuloVida, percentualVida, percentualEstabilidade;
     Text rotuloEstabilidade, avisoEstabilidade;
     Material materialVitais;
 
@@ -109,6 +109,10 @@ public sealed class GameplayHud : MonoBehaviour
         // Linha 2: pontos grandes à esquerda, moedas à direita.
         textoPontos = NovoTexto("0", painel, 36, Color.white, TextAnchor.MiddleLeft);
         Posicionar(textoPontos.rectTransform, 27f, 40f);
+        textoPowerUps = NovoTexto("", painel, 11, Color.white, TextAnchor.MiddleLeft);
+        textoPowerUps.supportRichText = true;
+        Posicionar(textoPowerUps.rectTransform, 67f, 18f);
+        textoPowerUps.gameObject.SetActive(false);
         textoMoedas = NovoTexto("0", painel, 22, EstiloUI.Ouro, TextAnchor.MiddleRight);
         Posicionar(textoMoedas.rectTransform, 33f, 28f);
         var rectMoeda = NovoRect("Icone da moeda", painel);
@@ -122,11 +126,11 @@ public sealed class GameplayHud : MonoBehaviour
         Imagem(brilhoMoeda, EstiloUI.SpriteCirculo, new Color(1f, 1f, 0.9f, 0.85f), 1f);
 
         var separador = NovoRect("Separador", painel);
-        Posicionar(separador, 72f, 1f);
+        Posicionar(separador, 90f, 1f);
         Imagem(separador, null, new Color(1f, 1f, 1f, 0.07f), 1f);
 
         textoMetas = NovoTexto("", painel, 12, EstiloUI.TextoSuave, TextAnchor.MiddleLeft);
-        Posicionar(textoMetas.rectTransform, 82f, 34f);
+        Posicionar(textoMetas.rectTransform, 99f, 34f);
         if (jogo != null) moedasAnteriores = jogo.Moedas;
 
         rectAviso = NovoRect("Aviso", areaSegura);
@@ -217,6 +221,7 @@ public sealed class GameplayHud : MonoBehaviour
         int pontos = Mathf.FloorToInt(jogo.Pontos);
         textoPontos.text = pontos.ToString("N0").Replace(',', '.');
         textoRecorde.text = "RECORDE  " + jogo.Recorde.ToString("N0").Replace(',', '.');
+        AtualizarTemposPowerUps();
         if (jogo.Moedas != moedasAnteriores)
         {
             if (jogo.Moedas > moedasAnteriores) pulsoMoeda = 1f;
@@ -235,6 +240,27 @@ public sealed class GameplayHud : MonoBehaviour
 
         AtualizarVitais(estabilidade);
 
+    }
+
+    void AtualizarTemposPowerUps()
+    {
+        if (textoPowerUps == null || jogo == null) return;
+        string status = string.Empty;
+        AcrescentarTempo(ref status, PoderSolar.Escudo, "ESCUDO");
+        AcrescentarTempo(ref status, PoderSolar.Dobro, "2X");
+        AcrescentarTempo(ref status, PoderSolar.Ima, "IMÃ");
+        textoPowerUps.text = status;
+        bool mostrar = jogo.Estado == EstadoJogo.Jogando && status.Length > 0;
+        if (textoPowerUps.gameObject.activeSelf != mostrar) textoPowerUps.gameObject.SetActive(mostrar);
+    }
+
+    void AcrescentarTempo(ref string status, PoderSolar poder, string rotulo)
+    {
+        float restante = jogo.RestantePoder(poder);
+        if (restante <= 0f) return;
+        if (status.Length > 0) status += "   ·   ";
+        string cor = ColorUtility.ToHtmlStringRGB(SolarPowerUps.Cor(poder));
+        status += $"<color=#{cor}>{rotulo} {Mathf.CeilToInt(restante)}s</color>";
     }
 
     void AjustarAreaSegura(out float larguraDisponivel, out float alturaDisponivel)

@@ -1,7 +1,7 @@
 using UnityEngine;
 
 // Mantém o valor numérico do estilingue para compatibilidade com itens serializados.
-public enum TipoItem { Obstaculo = 0, Moeda = 1, Estilingue = 5 }
+public enum TipoItem { Obstaculo = 0, Moeda = 1, Estilingue = 5, PowerUp = 6 }
 
 /// <summary>
 /// Tipos de projétil dos inimigos:
@@ -21,6 +21,7 @@ public enum TipoProjetil { Normal, Alto, Rapido, Onda, Teleguiado }
 public class TrackItem : MonoBehaviour
 {
     public TipoItem tipo;
+    public PoderSolar poder;
 
     [Tooltip("Tamanho da caixa de colisão, centrada no objeto.")]
     public Vector3 tamanho = Vector3.one;
