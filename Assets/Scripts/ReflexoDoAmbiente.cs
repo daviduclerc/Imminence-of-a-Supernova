@@ -23,9 +23,9 @@ public static class ReflexoDoAmbiente
         ceuPronto = true;
     }
 
-    /// <summary>Posição das linhas neon refletidas (bordas das faixas).</summary>
-    public static void DefinirPista(float meiaLargura, float larguraFaixa)
+    /// <summary>Posição das linhas neon refletidas (bordas das faixas) e modo visual da fase.</summary>
+    public static void DefinirPista(float meiaLargura, float larguraFaixa, float modoQuasar = 0f)
     {
-        Shader.SetGlobalVector("_PistaFaixas", new Vector4(meiaLargura, larguraFaixa, 0f, 0f));
+        Shader.SetGlobalVector("_PistaFaixas", new Vector4(meiaLargura, larguraFaixa, modoQuasar, 0f));
     }
 }

@@ -566,7 +566,7 @@ public sealed class MainMenuUI : MonoBehaviour
         Stretch(painelHistorico);
         recordeHistorico = Texto("", painelHistorico, 15, EstiloUI.Ouro);
         Top(recordeHistorico.rectTransform, 63f, 24f, 520f);
-        Text meta = Texto($"META   {GameManager.MetaMoedas} MOEDAS   ·   {GameManager.MetaPontos.ToString("N0", FormatoBrasileiro)} PONTOS   ·   {GameManager.MetaRaids} RAIDS DE METEOROS",
+        Text meta = Texto($"META   {GameManager.MetaMoedas} MOEDAS   ·   {GameManager.MetaPontos.ToString("N0", FormatoBrasileiro)} PONTOS",
             painelHistorico, 13, EstiloUI.TextoSuave);
         Top(meta.rectTransform, 355f, 24f, 520f);
 

@@ -26,6 +26,11 @@ public sealed class PoeiraDeVelocidade : MonoBehaviour
         new Color(0.78f, 0.88f, 1f), new Color(0.78f, 0.88f, 1f), new Color(0.95f, 0.95f, 1f),
         new Color(1f, 0.38f, 0.82f), new Color(1f, 0.72f, 0.42f)
     };
+    static readonly Color[] CoresQuasar =
+    {
+        new Color(1f, 0.56f, 0.16f), new Color(1f, 0.72f, 0.35f), new Color(0.55f, 0.85f, 1f),
+        new Color(0.88f, 0.94f, 1f), new Color(0.24f, 0.26f, 0.30f)
+    };
 
     void Start()
     {
@@ -83,8 +88,11 @@ public sealed class PoeiraDeVelocidade : MonoBehaviour
         if (jogo == null || jogo.Estado != EstadoJogo.Jogando || Time.deltaTime <= 0f) return;
 
         float velocidade = Mathf.Max(5f, jogo.Velocidade);
-        acumulado += Mathf.Lerp(taxa.x, taxa.y, jogo.Dificuldade) * Time.deltaTime;
+        bool quasar = jogo.EmFendaQuasar;
+        float multiplicadorTaxa = quasar ? 1.45f : 1f;
+        acumulado += Mathf.Lerp(taxa.x, taxa.y, jogo.Dificuldade) * multiplicadorTaxa * Time.deltaTime;
         Vector3 origem = transform.position;
+        Color[] paleta = quasar ? CoresQuasar : Cores;
         while (acumulado >= 1f)
         {
             acumulado -= 1f;
@@ -95,7 +103,7 @@ public sealed class PoeiraDeVelocidade : MonoBehaviour
             Vector3 posicao = origem + new Vector3(Mathf.Cos(angulo) * raio * 1.35f,
                 Mathf.Sin(angulo) * raio * 0.75f, frente);
 
-            Color cor = Cores[Random.Range(0, Cores.Length)];
+            Color cor = paleta[Random.Range(0, paleta.Length)];
             cor.a = Random.Range(0.35f, 0.9f);
             var parametros = new ParticleSystem.EmitParams
             {

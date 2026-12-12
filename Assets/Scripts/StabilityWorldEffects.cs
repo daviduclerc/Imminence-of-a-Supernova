@@ -194,7 +194,7 @@ public sealed class StabilityWorldEffects : MonoBehaviour
 
     void AtualizarMeteoros(GameManager jogo, float estabilidade)
     {
-        bool ativa = estabilidade <= 60f && estabilidade > 30f && jogo.Estado == EstadoJogo.Jogando;
+        bool ativa = !jogo.EmFendaQuasar && estabilidade <= 60f && estabilidade > 30f && jogo.Estado == EstadoJogo.Jogando;
         if (!ativa)
         {
             faseMeteoros = false;

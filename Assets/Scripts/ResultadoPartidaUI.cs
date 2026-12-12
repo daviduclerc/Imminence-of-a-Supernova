@@ -92,8 +92,7 @@ public sealed class ResultadoPartidaUI : MonoBehaviour
         mensagem.text = venceu ? "Missão cumprida" : "O Sol colapsou";
         int pontos = Mathf.FloorToInt(jogo.Pontos);
         pontuacao.text = $"{pontos:N0} PONTOS";
-        metas.text = $"{jogo.Moedas}/{GameManager.MetaMoedas} MOEDAS   ·   {pontos}/{GameManager.MetaPontos} PTS   ·   " +
-            $"{jogo.RaidsSuperadas}/{GameManager.MetaRaids} RAIDS";
+        metas.text = $"{jogo.Moedas}/{GameManager.MetaMoedas} MOEDAS   ·   {pontos}/{GameManager.MetaPontos} PTS";
         recorde.text = jogo.NovoRecorde ? "NOVO RECORDE!" : $"RECORDE   {jogo.Recorde:N0}";
         recorde.color = jogo.NovoRecorde ? EstiloUI.Ouro : EstiloUI.TextoSuave;
         grupo.alpha = 0f;

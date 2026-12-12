@@ -499,6 +499,19 @@ public class PlayerController : MonoBehaviour
         if (visualSolarRaiz != null && !NoChao) tempoSquash = 0f;
     }
 
+    /// <summary>Ajusta a quantidade de faixas da pista preservando o alinhamento espacial X do Sol.</summary>
+    public void DefinirQuantidadeFaixas(int novasFaixas)
+    {
+        novasFaixas = Mathf.Max(1, novasFaixas);
+        float xAlvoAnterior = PosicaoXDaFaixa(FaixaAtual);
+        quantidadeFaixas = novasFaixas;
+        float meioNovo = (quantidadeFaixas - 1) / 2f;
+        FaixaAtual = Mathf.Clamp(Mathf.RoundToInt(xAlvoAnterior / Mathf.Max(0.1f, larguraFaixa) + meioNovo),
+            0, quantidadeFaixas - 1);
+        arrasto = 0f;
+        FicarInvencivel(1.2f);
+    }
+
     /// <summary>Passa para a próxima cor (+1) ou a anterior (-1).</summary>
     public void TrocarCor(int direcao)
     {

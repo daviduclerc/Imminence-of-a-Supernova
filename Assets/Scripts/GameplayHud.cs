@@ -230,8 +230,7 @@ public sealed class GameplayHud : MonoBehaviour
         pulsoMoeda = Mathf.MoveTowards(pulsoMoeda, 0f, Time.unscaledDeltaTime * 4f);
         textoMoedas.text = jogo.Moedas.ToString();
         textoMetas.text = $"META   {Mathf.Min(jogo.Moedas, GameManager.MetaMoedas)}/{GameManager.MetaMoedas} MOEDAS   ·   " +
-            $"{Mathf.Min(pontos, GameManager.MetaPontos)}/{GameManager.MetaPontos} PTS\n" +
-            $"{Mathf.Min(jogo.RaidsSuperadas, GameManager.MetaRaids)}/{GameManager.MetaRaids} RAIDS DE METEOROS";
+            $"{Mathf.Min(pontos, GameManager.MetaPontos)}/{GameManager.MetaPontos} PTS";
         float escalaMoeda = 1f + 0.45f * Mathf.Sin(pulsoMoeda * Mathf.PI);
         iconeMoeda.rectTransform.localScale = Vector3.one * escalaMoeda;
         textoMoedas.color = Color.Lerp(EstiloUI.Ouro, Color.white, pulsoMoeda * 0.8f);
@@ -246,6 +245,10 @@ public sealed class GameplayHud : MonoBehaviour
     {
         if (textoPowerUps == null || jogo == null) return;
         string status = string.Empty;
+        if (jogo.EmFendaQuasar)
+        {
+            status = "<color=#B8BCC4>FASE 2 · 3 LINHAS</color>";
+        }
         AcrescentarTempo(ref status, PoderSolar.Escudo, "ESCUDO");
         AcrescentarTempo(ref status, PoderSolar.Dobro, "2X");
         AcrescentarTempo(ref status, PoderSolar.Ima, "IMÃ");

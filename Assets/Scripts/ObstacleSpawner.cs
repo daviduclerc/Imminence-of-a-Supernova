@@ -79,12 +79,45 @@ public class ObstacleSpawner : MonoBehaviour
     public float alcanceIma = 7f;
     float proximoPowerUpZ;
     int indicePowerUp;
+    bool portalFase2Criado;
+    float zPortalFase2 = float.PositiveInfinity;
+    TrackItem itemPortalFase2;
     void CriarPowerUp(int faixa, float z)
     {
         PoderSolar poder = (PoderSolar)(indicePowerUp++ % 3);
         var obj = SolarPowerUps.CriarColetavel(transform, new Vector3(jogador.PosicaoXDaFaixa(faixa), 0.65f, z), poder);
         var item = Registrar(obj, TipoItem.PowerUp, Vector3.one * 1.05f);
         item.poder = poder;
+    }
+    void CriarPontoDeTransicao(float z)
+    {
+        float larguraTotal = Faixas * jogador.larguraFaixa;
+        float bordaX = larguraTotal * 0.5f + 0.35f;
+        var raiz = new GameObject("PontoDeTransicaoFase2");
+        raiz.transform.SetParent(transform, false);
+        raiz.transform.position = new Vector3(0f, 0f, z);
+
+        Color preto = new Color(0.015f, 0.015f, 0.020f);
+        Color grafite = new Color(0.28f, 0.30f, 0.34f);
+        Material matPreto = Visual.MatMetal(preto, 0.45f);
+
+        for (int lado = -1; lado <= 1; lado += 2)
+        {
+            Visual.Forma(PrimitiveType.Cube, "PilarTransicao", raiz.transform,
+                new Vector3(lado * bordaX, 2.1f, 0f), new Vector3(0.42f, 4.2f, 0.55f), preto, raio: 0.04f)
+                .GetComponent<Renderer>().sharedMaterial = matPreto;
+            Visual.Forma(PrimitiveType.Cube, "FrisoPilar", raiz.transform,
+                new Vector3(lado * (bordaX - 0.22f), 2.1f, -0.25f), new Vector3(0.06f, 3.8f, 0.06f), grafite, true, raio: 0f);
+        }
+
+        Visual.Forma(PrimitiveType.Cube, "ArcoSuperior", raiz.transform,
+            new Vector3(0f, 4.15f, 0f), new Vector3(larguraTotal + 1.1f, 0.36f, 0.52f), preto, raio: 0.04f)
+            .GetComponent<Renderer>().sharedMaterial = matPreto;
+        Visual.Forma(PrimitiveType.Cube, "FaixaNoPiso", raiz.transform,
+            new Vector3(0f, 0.025f, 0f), new Vector3(larguraTotal, 0.03f, 0.75f), grafite, true, raio: 0f);
+
+        raiz.AddComponent<CurvaturaDaMalha>();
+        itemPortalFase2 = Registrar(raiz, TipoItem.Estilingue, Vector3.zero);
     }
     void Start()
     {
@@ -119,6 +152,24 @@ public class ObstacleSpawner : MonoBehaviour
         // Desfaz a curvatura do quadro anterior: a lógica e as colisões usam a posição real.
         RestaurarCurvatura();
         float zJogador = jogador.transform.position.z;
+
+        if (!jogo.EmFendaQuasar && !portalFase2Criado && jogo.Estado == EstadoJogo.Jogando &&
+            jogo.Pontos >= GameManager.PontosParaFase2)
+        {
+            portalFase2Criado = true;
+            zPortalFase2 = Mathf.Max(proximoZ + 8f, zJogador + 72f);
+            CriarPontoDeTransicao(zPortalFase2);
+            proximoZ = zPortalFase2 + 18f;
+            GameplayHud.Avisar("PONTO DE TRANSIÇÃO À FRENTE", "atravesse o portal para a Fase 2 (3 linhas)",
+                new Color(0.76f, 0.78f, 0.84f), 2.4f);
+        }
+
+        if (jogo.Estado == EstadoJogo.Jogando && !jogo.EmFendaQuasar && portalFase2Criado && zJogador >= zPortalFase2)
+        {
+            zPortalFase2 = float.PositiveInfinity;
+            jogo.EntrarNaFase2();
+            return;
+        }
 
         if (emChuvaDeMeteoros)
         {
@@ -189,6 +240,7 @@ public class ObstacleSpawner : MonoBehaviour
             // Estilingue gravitacional: avalia a passagem quando o Sol chega ao lado do asteroide.
             if (item.tipo == TipoItem.Estilingue)
             {
+                if (item == itemPortalFase2) continue;
                 if (!item.atravessado && t.position.z <= zJogador)
                 {
                     item.atravessado = true;
@@ -274,9 +326,13 @@ public class ObstacleSpawner : MonoBehaviour
             switch (item.tipo)
             {
                 case TipoItem.PowerUp:
-                    jogo.AtivarPoder(item.poder);
+                {
+                    PoderSolar poderColetado = item.poder;
                     Remover(i);
+                    jogo.AtivarPoder(poderColetado);
+                    if (poderColetado == PoderSolar.Portal) return;
                     break;
+                }
                 case TipoItem.Moeda:
                 {
                     bool corCorreta = item.corId == jogador.CorId;
@@ -357,6 +413,7 @@ public class ObstacleSpawner : MonoBehaviour
         float espaco = jogo.VelocidadePrevista(z - jogador.transform.position.z + 20f)
             * intervalo * Random.Range(1f, 1.16f) + 2f;
 
+        float inicioVao = z;
         if (jogo.TempoDeJogo >= inicioBuracos && z >= proximoBuracoZ && Random.value < chanceBuraco)
         {
             // Fileira especial: um mini buraco negro sozinho numa faixa.
@@ -364,29 +421,40 @@ public class ObstacleSpawner : MonoBehaviour
             espaco *= 1.3f;
             proximoBuracoZ = z + Random.Range(240f, 400f);
         }
-        else if (passoPadrao == 0 && z > zInicial + 120f && Random.value < chanceParedeDeCor)
+        else if (!jogo.EmFendaQuasar && passoPadrao == 0 && z > zInicial + 120f && Random.value < chanceParedeDeCor)
         {
             CriarParedeDeCor(z);
             espaco *= 1.15f;
+        }
+        else if ((jogo.EmFendaQuasar && Random.value < 0.74f) || (!jogo.EmFendaQuasar && z > zInicial + 95f && Random.value < 0.14f))
+        {
+            espaco = CriarFileiraDeCaixasContinuas(z, vel, jogo.EmFendaQuasar, out float comprimentoParede);
+            inicioVao = z + comprimentoParede;
+        }
+        else if (jogo.EmFendaQuasar && Random.value < 0.55f)
+        {
+            espaco = CriarFileiraDeCaixasIndustriais(z, vel, d);
         }
         else
         {
             Obst[] fila = MontarFila(d);
             for (int f = 0; f < Faixas; f++)
-                if (fila[f] != Obst.Nenhum) CriarObstaculos(fila[f], f, z);
+                if (fila[f] != Obst.Nenhum) CriarObstaculos(fila[f], f, z, jogo.EmFendaQuasar);
 
             // As moedas sugerem a rota, incluindo a faixa vizinha quando a anterior está bloqueada.
-            if (Random.value < chanceMoedas)
+            float chanceMoedaAtual = jogo.EmFendaQuasar ? Mathf.Min(0.92f, chanceMoedas + 0.20f) : chanceMoedas;
+            if (Random.value < chanceMoedaAtual)
                 CriarMoedas(faixaRota, z, fila[faixaRota], vel);
         }
 
-        float zMeio = z + espaco / 2f;
-        if (espaco > 14f && zMeio >= proximoPowerUpZ)
+        float vaoLivre = (z + espaco) - inicioVao;
+        float zMeio = inicioVao + vaoLivre * 0.5f;
+        if (vaoLivre > 8f && zMeio >= proximoPowerUpZ)
         {
             CriarPowerUp(faixaRota, zMeio);
             proximoPowerUpZ = zMeio + Mathf.Max(25f, intervaloPowerUp);
         }
-        else if (espaco > 14f && Random.value < 0.3f)
+        else if (vaoLivre > 12f && Random.value < 0.3f)
         {
             CriarMoedas(Random.Range(0, Faixas), zMeio, Obst.Nenhum, vel);
         }
@@ -438,18 +506,76 @@ public class ObstacleSpawner : MonoBehaviour
         return faixa + (Random.value < 0.5f ? -1 : 1);
     }
 
-    void CriarObstaculos(Obst tipo, int faixa, float z)
+    float CriarFileiraDeCaixasContinuas(float z, float vel, bool estiloPreto, out float comprimento)
+    {
+        comprimento = estiloPreto ? Random.Range(11f, 22f) : Random.Range(10f, 18f);
+        int faixaLivre = faixaRota;
+        int alternativa = Faixas > 1 ? FaixaVizinha(faixaLivre) : faixaLivre;
+        int criadas = 0;
+        float chanceSegundaParede = estiloPreto ? 0.72f : 0.55f;
+
+        for (int f = 0; f < Faixas; f++)
+        {
+            if (f == faixaLivre || (Faixas > 3 && f == alternativa)) continue;
+            if (criadas == 0 || Random.value < chanceSegundaParede)
+            {
+                var caixa = ObstaculoSolar.CriarCaixaContinua(transform,
+                    new Vector3(jogador.PosicaoXDaFaixa(f), 0f, z), jogador.larguraFaixa, comprimento, estiloPreto);
+                Registrar(caixa.gameObject, TipoItem.Obstaculo, caixa.Limites.size).obstaculoSolar = caixa;
+                criadas++;
+            }
+        }
+
+        if (criadas == 0 && Faixas > 1)
+        {
+            int f = (faixaLivre + 1) % Faixas;
+            var caixa = ObstaculoSolar.CriarCaixaContinua(transform,
+                new Vector3(jogador.PosicaoXDaFaixa(f), 0f, z), jogador.larguraFaixa, comprimento, estiloPreto);
+            Registrar(caixa.gameObject, TipoItem.Obstaculo, caixa.Limites.size).obstaculoSolar = caixa;
+        }
+
+        if (Random.value < 0.85f)
+            CriarMoedas(faixaLivre, z + comprimento * 0.5f, Obst.Nenhum, vel);
+
+        faixaRota = Faixas > 1 ? FaixaVizinha(faixaLivre) : faixaLivre;
+        float folga = estiloPreto ? Mathf.Max(9.5f, vel * 0.76f) : Mathf.Max(11f, vel * 0.85f);
+        return comprimento + folga;
+    }
+
+    float CriarFileiraDeCaixasIndustriais(float z, float vel, float dificuldade)
+    {
+        int faixaLivre = faixaRota;
+        int criadas = 0;
+        for (int f = 0; f < Faixas; f++)
+        {
+            if (f == faixaLivre) continue;
+            if (criadas == 0 || Random.value < Mathf.Lerp(0.35f, 0.65f, dificuldade))
+            {
+                var caixa = ObstaculoSolar.CriarCaixa(transform,
+                    new Vector3(jogador.PosicaoXDaFaixa(f), 0f, z), jogador.larguraFaixa, true);
+                Registrar(caixa.gameObject, TipoItem.Obstaculo, caixa.Limites.size).obstaculoSolar = caixa;
+                criadas++;
+            }
+        }
+        if (Random.value < 0.82f)
+            CriarMoedas(faixaLivre, z, Obst.Nenhum, vel);
+
+        faixaRota = Faixas > 1 ? FaixaVizinha(faixaLivre) : faixaLivre;
+        return Mathf.Max(13f, vel * 0.95f);
+    }
+
+    void CriarObstaculos(Obst tipo, int faixa, float z, bool estiloPreto)
     {
         var posicao = new Vector3(jogador.PosicaoXDaFaixa(faixa), 0f, z);
         // No bloqueio duplo, só a barreira leva as marcas de piso. Ambos mantêm colisões próprias.
         if ((tipo & Obst.Baixo) != 0)
         {
-            var piramide = ObstaculoSolar.Criar(transform, posicao, jogador.larguraFaixa, true, tipo == Obst.Baixo);
+            var piramide = ObstaculoSolar.Criar(transform, posicao, jogador.larguraFaixa, true, tipo == Obst.Baixo, estiloPreto);
             Registrar(piramide.gameObject, TipoItem.Obstaculo, piramide.Limites.size).obstaculoSolar = piramide;
         }
         if ((tipo & Obst.Barra) != 0)
         {
-            var barreira = ObstaculoSolar.Criar(transform, posicao, jogador.larguraFaixa, false, tipo == Obst.Barra);
+            var barreira = ObstaculoSolar.Criar(transform, posicao, jogador.larguraFaixa, false, tipo == Obst.Barra, estiloPreto);
             Registrar(barreira.gameObject, TipoItem.Obstaculo, barreira.Limites.size).obstaculoSolar = barreira;
         }
     }
@@ -490,9 +616,9 @@ public class ObstacleSpawner : MonoBehaviour
         switch (tipo)
         {
             case TipoProjetil.Alto:
-                // Lâmina alta: do vão de 0,65 para cima. Só passa deslizando.
+                // Lâmina alta: do vão de 0,82 para cima (acima do Limites.max.y = 0,665 ao deslizar).
                 tamanho = new Vector3(0.9f, 1.9f, 0.35f);
-                alturaVoo = 0.65f + tamanho.y / 2f;
+                alturaVoo = 0.82f + tamanho.y / 2f;
                 Color violeta = new Color(0.65f, 0.3f, 1f);
                 obj = Visual.Forma(PrimitiveType.Cube, "ProjetilAlto", transform,
                     origem, tamanho, violeta * 0.75f, raio: 0f);
@@ -635,10 +761,40 @@ public class ObstacleSpawner : MonoBehaviour
         proximoPowerUpZ = proximoZ + 10f;
     }
 
+    /// <summary>Limpa os itens da largura antiga e retoma a geração para a nova quantidade de faixas.</summary>
+    public void ReconfigurarParaFase()
+    {
+        itemPortalFase2 = null;
+        for (int i = itens.Count - 1; i >= 0; i--)
+        {
+            if (itens[i] != null) itens[i].gameObject.SetActive(false);
+            Remover(i);
+        }
+        if (inimigoAtual != null)
+        {
+            inimigoAtual.gameObject.SetActive(false);
+            Destroy(inimigoAtual.gameObject);
+            inimigoAtual = null;
+        }
+        if (jogador == null) return;
+        faixaRota = Mathf.Clamp(jogador.FaixaAtual, 0, Mathf.Max(0, Faixas - 1));
+        passoPadrao = 0;
+        if (emChuvaDeMeteoros)
+            faixaSeguraDaChuva = Mathf.Clamp(faixaSeguraDaChuva, 0, Mathf.Max(0, Faixas - 1));
+
+        float zJogador = jogador.transform.position.z;
+        GameManager jogo = GameManager.Instancia;
+        float vel = jogo != null ? jogo.Velocidade : 12f;
+        proximoZ = zJogador + Mathf.Max(18f, vel * 1.1f);
+        if (jogo != null) proximoInimigo = Mathf.Max(proximoInimigo, jogo.TempoDeJogo + 4.5f);
+        proximoPowerUpZ = Mathf.Max(proximoPowerUpZ, proximoZ + 26f);
+        caixaAnterior = jogador.Limites;
+    }
+
     /// <summary>Gera um meteoro que cai numa faixa, com espaço para desviar.</summary>
     public void CriarMeteoro(float z)
     {
-        if (emChuvaDeMeteoros) return;
+        if (emChuvaDeMeteoros || (GameManager.Instancia != null && GameManager.Instancia.EmFendaQuasar)) return;
         // Não ocupa a faixa livre de uma sequência perto da sua fileira.
         foreach (TrackItem obstaculo in itens)
             if (obstaculo != null && obstaculo.obstaculoSolar != null && Mathf.Abs(obstaculo.transform.position.z - z) < 7f) return;

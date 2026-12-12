@@ -177,13 +177,16 @@ Shader "CuboRush/ReflectiveTrack"
                 float halo=exp(-grande.x/0.035)*acesa*longe*semImagem;
                 baseColor+=half3(0.40,0.14,0.95)*halo*0.38;
 
-                // Brilho ciano das linhas espalhado sobre o vidro, violeta perto das bordas.
+                // Brilho das linhas espalhado sobre o vidro (ciano/violeta na fase 1; azul-gelo/âmbar na fase 2).
+                float quasar=saturate(_PistaFaixas.z);
                 float meiaPista=max(_PistaFaixas.x,0.01);
                 float faixaPista=max(_PistaFaixas.y,0.01);
                 float kFaixa=(i.malha.x+meiaPista)/faixaPista;
                 float distLinhaFaixa=abs(kFaixa-round(kFaixa))*faixaPista;
                 float pertoBorda=saturate(1-(meiaPista-abs(i.malha.x))/(faixaPista*0.6));
-                half3 corEspalhada=lerp(half3(0.30,0.85,1.0),half3(0.62,0.32,1.0),pertoBorda);
+                half3 corInterna=lerp(half3(0.30,0.85,1.0),half3(0.28,0.80,1.0),quasar);
+                half3 corExterna=lerp(half3(0.62,0.32,1.0),half3(1.0,0.50,0.12),quasar);
+                half3 corEspalhada=lerp(corInterna,corExterna,pertoBorda);
                 baseColor+=corEspalhada*exp(-distLinhaFaixa/0.22)*lerp(0.32,0.18,vinil);
                 float distancia=distance(i.world.xz,_TrackSunPosition.xz);
                 float proximidade=1-smoothstep(4,20,distancia);

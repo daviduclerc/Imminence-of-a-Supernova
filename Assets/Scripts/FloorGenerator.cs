@@ -42,37 +42,54 @@ public class FloorGenerator : MonoBehaviour
     [Range(0f, 1f)] public float forcaFluxo = 0.5f;
     Material materialPiso;
     Texture2D texturaVinilica;
+    bool modoQuasar;
 
     readonly Queue<Transform> pedacos = new Queue<Transform>();
     float proximoZ;
-    static readonly Material[] materiaisLinhaNeon = new Material[2];
+    static readonly Material[] materiaisLinhaNeon = new Material[4];
     // Malhas subdivididas: o piso e as linhas precisam de vértices para se curvar no poço gravitacional.
-    static Mesh malhaPiso, malhaLinha;
-    static Vector3 tamanhoMalhaPiso;
+    static readonly Dictionary<int, Mesh> malhasPiso = new Dictionary<int, Mesh>();
+    static Mesh malhaLinha;
     const float PassoDaGradeX = 0.2f;
     const float PassoDaGradeZ = 0.25f;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ReiniciarCache()
     {
-        malhaPiso = null;
+        malhasPiso.Clear();
         malhaLinha = null;
-        materiaisLinhaNeon[0] = null;
-        materiaisLinhaNeon[1] = null;
+        for (int i = 0; i < materiaisLinhaNeon.Length; i++) materiaisLinhaNeon[i] = null;
     }
 
     void Start()
     {
-        // Começa um pedaço atrás do jogador para a câmera não ver o vazio.
-        float zInicial = jogador != null ? jogador.position.z : 0f;
-        // Espelhos e vidros refletem as linhas neon na posição certa das faixas.
-        ReflexoDoAmbiente.DefinirPista(quantidadeFaixas * larguraFaixa / 2f, larguraFaixa);
-        proximoZ = zInicial - comprimentoPedaco;
-
         materialPiso = Visual.MatPisoLiso(corPiso);
         texturaVinilica = Resources.Load<Texture2D>("Space/PisoVinilico");
         if (imagemPiso == null)
             imagemPiso = texturaVinilica != null ? texturaVinilica : Resources.Load<Texture2D>("Space/PisoImagem");
+        ReconstruirPedacos();
+    }
+
+    /// <summary>Alterna a pista em tempo real (ex.: entre 5 linhas normais e 3 linhas da Fenda Quasar).</summary>
+    public void DefinirFase(int novasFaixas, bool fendaQuasar)
+    {
+        novasFaixas = Mathf.Max(1, novasFaixas);
+        if (quantidadeFaixas == novasFaixas && modoQuasar == fendaQuasar && pedacos.Count > 0) return;
+        quantidadeFaixas = novasFaixas;
+        modoQuasar = fendaQuasar;
+        if (materialPiso != null) ReconstruirPedacos();
+    }
+
+    void ReconstruirPedacos()
+    {
+        while (pedacos.Count > 0)
+        {
+            Transform antigo = pedacos.Dequeue();
+            if (antigo != null) Destroy(antigo.gameObject);
+        }
+        float zInicial = jogador != null ? jogador.position.z : 0f;
+        ReflexoDoAmbiente.DefinirPista(quantidadeFaixas * larguraFaixa / 2f, larguraFaixa, modoQuasar ? 1f : 0f);
+        proximoZ = zInicial - comprimentoPedaco;
         AplicarImagemDoPiso();
 
         for (int i = 0; i < quantidadePedacos; i++)
@@ -100,6 +117,8 @@ public class FloorGenerator : MonoBehaviour
         bool usarVinil = temImagem && imagemPiso == texturaVinilica;
         materialPiso.SetFloat("_UsarTextura", temImagem ? 1f : 0f);
         materialPiso.SetFloat("_AcabamentoVinilico", usarVinil ? 1f : 0f);
+        if (materialPiso.HasProperty("_BaseColor"))
+            materialPiso.SetColor("_BaseColor", corPiso);
         if (!temImagem) return;
         // Na largura a imagem não repete (vai de uma borda à outra); no comprimento, repete.
         TextureWrapMode modo = usarVinil || espelharEmendas ? TextureWrapMode.Mirror : TextureWrapMode.Repeat;
@@ -139,15 +158,22 @@ public class FloorGenerator : MonoBehaviour
         piso.GetComponent<Renderer>().sharedMaterial = materialPiso;
         piso.GetComponent<MeshFilter>().sharedMesh = MalhaPiso(new Vector3(larguraTotal, 0.2f, comprimentoPedaco));
 
-        // Divisas das faixas em ciano; as duas bordas externas da pista em violeta (arte de referência).
-        Color[] coresNeon = { new Color(0.30f, 0.85f, 1f), new Color(0.62f, 0.32f, 1f) };
+        // Fase 1: ciano nas divisas e violeta nas bordas. Fase 2: ponte metálica com azul-gelo nas divisas e âmbar nas bordas.
+        Color[] coresNeon =
+        {
+            new Color(0.30f, 0.85f, 1f),
+            new Color(0.62f, 0.32f, 1f),
+            new Color(0.28f, 0.80f, 1f),
+            new Color(1f, 0.50f, 0.12f)
+        };
+        int offsetTema = modoQuasar ? 2 : 0;
         for (int i = 0; i <= quantidadeFaixas; i++)
         {
-            int indiceCor = (i == 0 || i == quantidadeFaixas) ? 1 : 0;
+            int indiceCor = offsetTema + ((i == 0 || i == quantidadeFaixas) ? 1 : 0);
             Color corNeon = coresNeon[indiceCor];
             GameObject linhaNeon = Visual.Forma(PrimitiveType.Cube, "LinhaNeonLongitudinal", raiz,
                 new Vector3(-larguraTotal / 2f + i * larguraFaixa, 0.008f, comprimentoPedaco / 2f),
-                new Vector3(0.060f, 0.012f, comprimentoPedaco), corNeon, true, raio: 0f);
+                new Vector3(modoQuasar ? 0.058f : 0.060f, 0.012f, comprimentoPedaco), corNeon, true, raio: 0f);
             linhaNeon.GetComponent<MeshFilter>().sharedMesh = MalhaLinha(Mathf.CeilToInt(comprimentoPedaco / PassoDaGradeZ));
             if (materiaisLinhaNeon[indiceCor] == null)
             {
@@ -155,11 +181,12 @@ public class FloorGenerator : MonoBehaviour
                 Shader shaderNeon = Resources.Load<Shader>("Space/NeonDaPista");
                 Material neon = shaderNeon != null ? new Material(shaderNeon) : new Material(Visual.Mat(corNeon, true));
                 neon.name = "Neon vibrante da pista " + indiceCor;
-                if (shaderNeon != null) neon.SetColor("_Cor", corNeon * 3.5f);
+                float intensidadeNeon = modoQuasar ? 2.2f : 3.5f;
+                if (shaderNeon != null) neon.SetColor("_Cor", corNeon * intensidadeNeon);
                 else
                 {
                     neon.EnableKeyword("_EMISSION");
-                    neon.SetColor("_EmissionColor", corNeon * 3.5f);
+                    neon.SetColor("_EmissionColor", corNeon * intensidadeNeon);
                 }
                 materiaisLinhaNeon[indiceCor] = neon;
             }
@@ -167,44 +194,96 @@ public class FloorGenerator : MonoBehaviour
         }
 
         // Reforços escuros e travessas finas dão leitura de pista construída.
-        Color metal = new Color(0.055f, 0.075f, 0.13f);
+        Color metal = modoQuasar ? new Color(0.026f, 0.030f, 0.038f) : new Color(0.055f, 0.075f, 0.13f);
+        Color metalClaro = new Color(0.062f, 0.070f, 0.085f);
+        Color placaBarricada = modoQuasar ? new Color(0.014f, 0.016f, 0.022f) : new Color(0.035f, 0.055f, 0.095f);
+        Color luzBarricada = modoQuasar ? new Color(1f, 0.56f, 0.16f) : new Color(0.04f, 0.85f, 1f);
+        Color luzSuperiorFase2 = new Color(0.32f, 0.82f, 1f);
+        Color luzVerticalBarricada = modoQuasar ? new Color(1f, 0.52f, 0.12f) : luzBarricada;
+        Material matMetal = Visual.MatMetal(metal, 0.74f);
+        Material matMetalClaro = Visual.MatMetal(metalClaro, 0.82f);
+        Material matPlaca = Visual.MatMetal(placaBarricada, 0.85f);
         for (int lado = -1; lado <= 1; lado += 2)
         {
             GameObject viga = Visual.Forma(PrimitiveType.Cube, "VigaLateral", raiz,
                 new Vector3(lado * (larguraTotal / 2f + 0.13f), -0.015f, comprimentoPedaco / 2f),
                 new Vector3(0.22f, 0.16f, comprimentoPedaco), metal, false, raio: 0.025f);
-            viga.GetComponent<Renderer>().sharedMaterial = Visual.MatMetal(metal, 0.65f);
+            viga.GetComponent<Renderer>().sharedMaterial = Visual.MatMetal(metal, 0.68f);
             // Malha dividida ao longo do comprimento para a viga se curvar com a atração do buraco negro.
             viga.GetComponent<MeshFilter>().sharedMesh = CurvaturaDaMalha.CuboSubdividido(40);
             viga.transform.localScale = new Vector3(0.22f, 0.16f, comprimentoPedaco);
 
             // Guarda-corpo de uma pista orbital: placas de liga escura e filete emissivo.
             float bordaX = lado * (larguraTotal / 2f + 0.27f);
-            GameObject guarda = Visual.Forma(PrimitiveType.Cube, "BarricadaOrbital", raiz,
-                new Vector3(bordaX, 0.48f, comprimentoPedaco / 2f),
-                new Vector3(0.22f, 0.96f, comprimentoPedaco), new Color(0.035f, 0.055f, 0.095f), false, raio: 0.035f);
-            guarda.GetComponent<Renderer>().sharedMaterial = Visual.MatMetal(new Color(0.035f, 0.055f, 0.095f), 0.82f);
-            guarda.GetComponent<MeshFilter>().sharedMesh = CurvaturaDaMalha.CuboSubdividido(40);
-            guarda.transform.localScale = new Vector3(0.12f, 0.58f, comprimentoPedaco);
-
-            Color cianoBarricada = new Color(0.04f, 0.85f, 1f);
-            Visual.Forma(PrimitiveType.Cube, "CorrimaoDaBarricada", raiz,
-                new Vector3(bordaX, 0.99f, comprimentoPedaco / 2f),
-                new Vector3(0.28f, 0.10f, comprimentoPedaco), metal, false, raio: 0.025f)
-                .GetComponent<Renderer>().sharedMaterial = Visual.MatMetal(metal, 0.78f);
-            Visual.Forma(PrimitiveType.Cube, "GuiaDaBarricada", raiz,
-                new Vector3(bordaX - lado * 0.12f, 0.88f, comprimentoPedaco / 2f),
-                new Vector3(0.018f, 0.035f, comprimentoPedaco), cianoBarricada, true, raio: 0f);
-            for (float z = 1f; z < comprimentoPedaco; z += 2.5f)
-                Visual.Forma(PrimitiveType.Cube, "LinhaVerticalDaBarricada", raiz,
-                    new Vector3(bordaX - lado * 0.16f, 0.51f, z),
-                    new Vector3(0.018f, 0.76f, 0.045f), cianoBarricada, true, raio: 0f);
-            // Travessas curtas dão escala e profundidade às laterais sem bloquear a pista.
-            for (float z = 1f; z < comprimentoPedaco; z += 2.5f)
+            if (modoQuasar)
             {
-                Visual.Forma(PrimitiveType.Cube, "SuporteDoGuardaCorpo", raiz,
-                    new Vector3(bordaX, 0.50f, z), new Vector3(0.30f, 1.05f, 0.13f),
-                    metal, false, raio: 0.02f).GetComponent<Renderer>().sharedMaterial = Visual.MatMetal(metal, 0.72f);
+                // Mureta orbital blindada e limpa (sem postes), com friso superior azul-gelo e base âmbar.
+                GameObject guarda = Visual.Forma(PrimitiveType.Cube, "BarricadaOrbital", raiz,
+                    new Vector3(bordaX, 0.44f, comprimentoPedaco / 2f),
+                    new Vector3(0.20f, 0.88f, comprimentoPedaco), placaBarricada, false, raio: 0.03f);
+                guarda.GetComponent<Renderer>().sharedMaterial = matPlaca;
+                guarda.GetComponent<MeshFilter>().sharedMesh = CurvaturaDaMalha.CuboSubdividido(40);
+                guarda.transform.localScale = new Vector3(0.16f, 0.72f, comprimentoPedaco);
+
+                Visual.Forma(PrimitiveType.Cube, "BaseBarricada", raiz,
+                    new Vector3(bordaX - lado * 0.04f, 0.10f, comprimentoPedaco / 2f),
+                    new Vector3(0.28f, 0.20f, comprimentoPedaco), metal, false, raio: 0.02f)
+                    .GetComponent<Renderer>().sharedMaterial = matMetal;
+                Visual.Forma(PrimitiveType.Cube, "CorrimaoDaBarricada", raiz,
+                    new Vector3(bordaX, 0.92f, comprimentoPedaco / 2f),
+                    new Vector3(0.28f, 0.11f, comprimentoPedaco), metalClaro, false, raio: 0.025f)
+                    .GetComponent<Renderer>().sharedMaterial = matMetalClaro;
+
+                // Filete superior contínuo em azul-gelo refinado voltado para a pista.
+                Visual.Forma(PrimitiveType.Cube, "GuiaSuperiorFase2", raiz,
+                    new Vector3(bordaX - lado * 0.145f, 0.82f, comprimentoPedaco / 2f),
+                    new Vector3(0.020f, 0.032f, comprimentoPedaco), luzSuperiorFase2, true, raio: 0f);
+
+                for (float z = 1f; z < comprimentoPedaco; z += 2.5f)
+                {
+                    Visual.Forma(PrimitiveType.Cube, "SuporteDoGuardaCorpo", raiz,
+                        new Vector3(bordaX, 0.48f, z), new Vector3(0.30f, 0.98f, 0.16f),
+                        metalClaro, false, raio: 0.02f).GetComponent<Renderer>().sharedMaterial = matMetalClaro;
+
+                    // Barras de luz âmbar embutidas na base entre os pilares.
+                    Visual.Forma(PrimitiveType.Cube, "LuzBaseBarricada", raiz,
+                        new Vector3(bordaX - lado * 0.175f, 0.14f, z + 1.25f),
+                        new Vector3(0.022f, 0.048f, 1.75f), luzBarricada, true, raio: 0f);
+
+                    // Detalhe vertical sutil em aço escovado no painel interno.
+                    Visual.Forma(PrimitiveType.Cube, "NervuraPainel", raiz,
+                        new Vector3(bordaX - lado * 0.11f, 0.48f, z + 1.25f),
+                        new Vector3(0.04f, 0.46f, 0.10f), metal, false, raio: 0.01f)
+                        .GetComponent<Renderer>().sharedMaterial = matMetal;
+                }
+            }
+            else
+            {
+                GameObject guarda = Visual.Forma(PrimitiveType.Cube, "BarricadaOrbital", raiz,
+                    new Vector3(bordaX, 0.48f, comprimentoPedaco / 2f),
+                    new Vector3(0.22f, 0.96f, comprimentoPedaco), placaBarricada, false, raio: 0.035f);
+                guarda.GetComponent<Renderer>().sharedMaterial = Visual.MatMetal(placaBarricada, 0.82f);
+                guarda.GetComponent<MeshFilter>().sharedMesh = CurvaturaDaMalha.CuboSubdividido(40);
+                guarda.transform.localScale = new Vector3(0.12f, 0.58f, comprimentoPedaco);
+
+                Visual.Forma(PrimitiveType.Cube, "CorrimaoDaBarricada", raiz,
+                    new Vector3(bordaX, 0.99f, comprimentoPedaco / 2f),
+                    new Vector3(0.28f, 0.10f, comprimentoPedaco), metal, false, raio: 0.025f)
+                    .GetComponent<Renderer>().sharedMaterial = Visual.MatMetal(metal, 0.78f);
+                Visual.Forma(PrimitiveType.Cube, "GuiaDaBarricada", raiz,
+                    new Vector3(bordaX - lado * 0.12f, 0.88f, comprimentoPedaco / 2f),
+                    new Vector3(0.018f, 0.035f, comprimentoPedaco), luzBarricada, true, raio: 0f);
+                for (float z = 1f; z < comprimentoPedaco; z += 2.5f)
+                    Visual.Forma(PrimitiveType.Cube, "LinhaVerticalDaBarricada", raiz,
+                        new Vector3(bordaX - lado * 0.16f, 0.51f, z),
+                        new Vector3(0.018f, 0.76f, 0.045f), luzVerticalBarricada, true, raio: 0f);
+                // Travessas curtas dão escala e profundidade às laterais sem bloquear a pista.
+                for (float z = 1f; z < comprimentoPedaco; z += 2.5f)
+                {
+                    Visual.Forma(PrimitiveType.Cube, "SuporteDoGuardaCorpo", raiz,
+                        new Vector3(bordaX, 0.50f, z), new Vector3(0.30f, 1.05f, 0.13f),
+                        metal, false, raio: 0.02f).GetComponent<Renderer>().sharedMaterial = Visual.MatMetal(metal, 0.72f);
+                }
             }
         }
         // Vigas, guarda-corpos e suportes descem junto com o piso quando a pista se curva lá na frente.
@@ -217,7 +296,8 @@ public class FloorGenerator : MonoBehaviour
     /// <summary>Laje do piso com o topo em grade fina (as bordas laterais ficam presas).</summary>
     static Mesh MalhaPiso(Vector3 tamanho)
     {
-        if (malhaPiso != null && tamanhoMalhaPiso == tamanho) return malhaPiso;
+        int chaveLargura = Mathf.RoundToInt(tamanho.x * 100f);
+        if (malhasPiso.TryGetValue(chaveLargura, out Mesh pronta) && pronta != null) return pronta;
         int colunas = Mathf.Max(1, Mathf.CeilToInt(tamanho.x / PassoDaGradeX));
         int linhas = Mathf.Max(1, Mathf.CeilToInt(tamanho.z / PassoDaGradeZ));
         var v = new List<Vector3>();
@@ -231,9 +311,9 @@ public class FloorGenerator : MonoBehaviour
         Face(v, n, t, new Vector3(h.x, -h.y, -h.z), z, y, 1, 1, Vector3.right);
         Face(v, n, t, new Vector3(-h.x, -h.y, -h.z), x, y, colunas, 1, Vector3.back);
         Face(v, n, t, new Vector3(-h.x, -h.y, h.z), x, y, colunas, 1, Vector3.forward);
-        malhaPiso = CriarMalha("Piso curvavel do espaco-tempo", v, n, t);
-        tamanhoMalhaPiso = tamanho;
-        return malhaPiso;
+        Mesh novaMalha = CriarMalha("Piso curvavel do espaco-tempo " + chaveLargura, v, n, t);
+        malhasPiso[chaveLargura] = novaMalha;
+        return novaMalha;
     }
 
     /// <summary>Cubo de lado 1 dividido ao longo de Z (a escala do objeto dá o tamanho).</summary>

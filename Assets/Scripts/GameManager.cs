@@ -41,8 +41,8 @@ public class GameManager : MonoBehaviour
     public float Estabilidade { get; private set; } = 100f;
     public float TempoDeJogo { get; private set; }
     public const int MetaMoedas = 50;
-    public const int MetaPontos = 1000;
-    public const int MetaRaids = 2;
+    public const int MetaPontos = 10000;
+    public const float PontosParaFase2 = 5000f;
     public int RaidsSuperadas { get; private set; }
     public bool EmResultado => Estado == EstadoJogo.FimDeJogo || Estado == EstadoJogo.Vitoria;
     public bool NovoRecorde { get; private set; }
@@ -70,6 +70,9 @@ public class GameManager : MonoBehaviour
     const float SuavidadeImpulso = 0.22f;
     // Estilingue gravitacional: impulso de velocidade ao passar rente ao asteroide indicado.
     float tempoEstilingue, forcaEstilingue, estilingueSuave, velocidadeEstilingue;
+    float tempoVelocidade;
+    float velocidadeInicialAtual;
+    float velocidadeSuavizada;
 
     /// <summary>0..1: quanto do impulso do estilingue está atuando agora.</summary>
     public float ImpulsoEstilingue => estilingueSuave;
@@ -79,20 +82,58 @@ public class GameManager : MonoBehaviour
     PauseMenuUI menuPausa;
     SunDeathSequence morteSolar;
     AudioSource audioFonte;
-    AudioClip somMoeda, somPulo, somBatida, somBonus, somCor, somTiro, somGravidade, somEstilingue, somTravessia;
+    AudioClip somMoeda, somPulo, somBatida, somBonus, somCor, somTiro, somGravidade, somEstilingue, somTravessia, somPortal;
     GUIStyle estilo;
 
-    [Header("Power-ups solares")]
+    [Header("Power-ups solares e fases")]
     public float duracaoEscudo = 10f, duracaoDobro = 15f, duracaoIma = 10f;
-    readonly float[] fimPoder = new float[3];
-    public float RestantePoder(PoderSolar p) => Mathf.Max(0f, fimPoder[(int)p] - TempoDeJogo);
-    public int MultiplicadorPontos => RestantePoder(PoderSolar.Dobro) > 0 ? 2 : 1;
+    [Tooltip("Velocidade logo após entrar na Fase 2 (depois ela volta a acelerar).")]
+    public float velocidadeInicialFase2 = 7.5f;
+    [Tooltip("Quando ativo, inicia a partida diretamente na Fase 2 (3 linhas).")]
+    public bool comecarNaFase2 = false;
+    readonly float[] fimPoder = new float[4];
+    public bool EmFendaQuasar { get; private set; }
+    public int FaseAtual => EmFendaQuasar ? 2 : 1;
+    public float MultiplicadorFase => EmFendaQuasar ? 1.5f : 1f;
+    public float RestantePoder(PoderSolar p) => (int)p >= 0 && (int)p < fimPoder.Length ? Mathf.Max(0f, fimPoder[(int)p] - TempoDeJogo) : 0f;
+    public float MultiplicadorPontos => (RestantePoder(PoderSolar.Dobro) > 0 ? 2f : 1f) * MultiplicadorFase;
     public void AtivarPoder(PoderSolar p)
     {
         if (Estado != EstadoJogo.Jogando) return;
+        if (p == PoderSolar.Portal)
+        {
+            EntrarNaFase2();
+            return;
+        }
         float duracao = p == PoderSolar.Escudo ? duracaoEscudo : p == PoderSolar.Dobro ? duracaoDobro : duracaoIma;
         fimPoder[(int)p] = TempoDeJogo + Mathf.Max(0f, duracao);
         Tocar(somBonus, 0.6f);
+    }
+    public void EntrarNaFase2()
+    {
+        if (Estado != EstadoJogo.Jogando || EmFendaQuasar) return;
+        EmFendaQuasar = true;
+        // Reduz bastante a velocidade ao passar pelo ponto de transição; depois ela volta a subir.
+        tempoVelocidade = 0f;
+        velocidadeInicialAtual = Mathf.Max(5f, velocidadeInicialFase2);
+        Velocidade = Mathf.Min(Velocidade, velocidadeInicialAtual);
+        Estabilidade = Mathf.Min(100f, Estabilidade + 12f);
+        Tocar(somPortal, 0.78f);
+        QuasarPhaseController controlador = Object.FindAnyObjectByType<QuasarPhaseController>();
+        if (controlador != null) controlador.AplicarFase(true);
+        GameplayHud.Avisar("FASE 2: ZONA SOMBRIA", "pista de 3 linhas · velocidade reduzida",
+            new Color(0.76f, 0.78f, 0.84f), 2.6f);
+        VerificarVitoria();
+    }
+    internal void IniciarDiretoNaFase2()
+    {
+        if (EmFendaQuasar) return;
+        EmFendaQuasar = true;
+        tempoVelocidade = 0f;
+        velocidadeInicialAtual = Mathf.Max(5f, velocidadeInicialFase2);
+        Velocidade = velocidadeInicialAtual;
+        QuasarPhaseController controlador = Object.FindAnyObjectByType<QuasarPhaseController>();
+        if (controlador != null) controlador.AplicarFase(true, comEfeitoTransicao: false);
     }
     public bool ConsumirEscudo()
     {
@@ -114,7 +155,9 @@ public class GameManager : MonoBehaviour
         if (!TryGetComponent(out morteSolar)) morteSolar = Object.FindAnyObjectByType<SunDeathSequence>();
         if (morteSolar == null) morteSolar = gameObject.AddComponent<SunDeathSequence>();
         Time.timeScale = 1f;
-        Velocidade = velocidadeInicial;
+        velocidadeInicialAtual = velocidadeInicial;
+        tempoVelocidade = 0f;
+        Velocidade = velocidadeInicialAtual;
         impulsoSuave = velocidadeImpulso = 0f;
         Estabilidade = 100f;
         Recorde = PlayerPrefs.GetInt("Recorde", 0);
@@ -135,6 +178,7 @@ public class GameManager : MonoBehaviour
         somGravidade = CriarTom("Gravidade", 140f, 55f, 0.6f);
         somEstilingue = CriarTom("Estilingue", 320f, 1500f, 0.45f);
         somTravessia = CriarTom("Travessia limpa", 530f, 920f, 0.12f);
+        somPortal = CriarSomPortal();
     }
 
     void Update()
@@ -148,8 +192,9 @@ public class GameManager : MonoBehaviour
 
             case EstadoJogo.Jogando:
                 TempoDeJogo += Time.deltaTime;
+                tempoVelocidade += Time.deltaTime;
                 // Começa subindo devagar e acelera cada vez mais perto do final.
-                float velocidadeBase = VelocidadeNormal(TempoDeJogo);
+                float velocidadeBase = VelocidadeNormal(tempoVelocidade);
                 tempoImpulsoTermico = Mathf.Max(0f, tempoImpulsoTermico - Time.deltaTime);
                 float pulso = Mathf.Clamp01(tempoImpulsoTermico / 0.55f);
                 // O pulso térmico é o alvo; a velocidade chega nele com aceleração e
@@ -160,7 +205,9 @@ public class GameManager : MonoBehaviour
                 estilingueSuave = Mathf.SmoothDamp(estilingueSuave, tempoEstilingue > 0f ? forcaEstilingue : 0f,
                     ref velocidadeEstilingue, 0.25f, Mathf.Infinity, Time.deltaTime);
                 float multiplicadorPulso = 1f + GanhoMaximoPulso * impulsoSuave + 0.30f * estilingueSuave;
-                Velocidade = Mathf.Min(velocidadeMaxima * multiplicadorPulso, velocidadeBase * multiplicadorPulso);
+                float velocidadeAlvo = Mathf.Min(velocidadeMaxima * multiplicadorPulso, velocidadeBase * multiplicadorPulso);
+                Velocidade = Mathf.SmoothDamp(Velocidade, velocidadeAlvo, ref velocidadeSuavizada,
+                    velocidadeAlvo < Velocidade ? 0.18f : 0.10f, Mathf.Infinity, Time.deltaTime);
                 Pontos += Velocidade * Time.deltaTime * MultiplicadorPontos;
 
                 Estabilidade = Mathf.Max(0f, Estabilidade - perdaEstabilidadePorSegundo * Time.deltaTime);
@@ -183,12 +230,12 @@ public class GameManager : MonoBehaviour
     }
 
     float VelocidadeNormal(float tempo) =>
-        velocidadeInicial + aceleracao * tempo + aceleracaoFinal * tempo * tempo;
+        velocidadeInicialAtual + aceleracao * tempo + aceleracaoFinal * tempo * tempo;
 
     public float VelocidadePrevista(float distancia)
     {
-        float tempoMaximo = Mathf.Max(0f, distancia) / Mathf.Max(1f, VelocidadeNormal(TempoDeJogo));
-        float normal = Mathf.Min(velocidadeMaxima, VelocidadeNormal(TempoDeJogo + tempoMaximo));
+        float tempoMaximo = Mathf.Max(0f, distancia) / Mathf.Max(1f, VelocidadeNormal(tempoVelocidade));
+        float normal = Mathf.Min(velocidadeMaxima, VelocidadeNormal(tempoVelocidade + tempoMaximo));
         return Mathf.Max(Velocidade, normal * (1f + GanhoMaximoPulso));
     }
 
@@ -265,7 +312,8 @@ public class GameManager : MonoBehaviour
         Pontos += pontosPorMoeda * MultiplicadorPontos;
         if (corCorreta)
         {
-            Estabilidade = Mathf.Min(100f, Estabilidade + estabilidadePorMoeda);
+            float ganhoEstabilidade = EmFendaQuasar ? estabilidadePorMoeda * 1.25f : estabilidadePorMoeda;
+            Estabilidade = Mathf.Min(100f, Estabilidade + ganhoEstabilidade);
             Tocar(somMoeda, 0.5f);
         }
         else
@@ -286,7 +334,7 @@ public class GameManager : MonoBehaviour
 
     void VerificarVitoria()
     {
-        if (Estado != EstadoJogo.Jogando || Moedas < MetaMoedas || Pontos < MetaPontos || RaidsSuperadas < MetaRaids) return;
+        if (Estado != EstadoJogo.Jogando || Moedas < MetaMoedas || Pontos < MetaPontos) return;
         Estado = EstadoJogo.Vitoria;
         SalvarProgressoDaPartida();
     }
@@ -301,7 +349,7 @@ public class GameManager : MonoBehaviour
     public int Estilingue(int pontosBase, float forca)
     {
         if (Estado != EstadoJogo.Jogando) return 0;
-        int ganho = pontosBase * MultiplicadorPontos;
+        int ganho = Mathf.RoundToInt(pontosBase * MultiplicadorPontos);
         Pontos += ganho;
         forcaEstilingue = Mathf.Clamp01(Mathf.Max(forca, tempoEstilingue > 0f ? forcaEstilingue : 0f));
         tempoEstilingue = 1.4f + 0.6f * forca;
@@ -313,7 +361,7 @@ public class GameManager : MonoBehaviour
     public int BonusGravitacional(int pontosBase)
     {
         if (Estado != EstadoJogo.Jogando) return 0;
-        int ganho = pontosBase * MultiplicadorPontos;
+        int ganho = Mathf.RoundToInt(pontosBase * MultiplicadorPontos);
         Pontos += ganho;
         Tocar(somBonus, 0.4f);
         return ganho;
@@ -376,6 +424,28 @@ public class GameManager : MonoBehaviour
             dados[i] = Mathf.Sin(fase) * (1f - t) * 0.5f; // some aos poucos
         }
         AudioClip clip = AudioClip.Create(nome, total, 1, taxa, false);
+        clip.SetData(dados, 0);
+        return clip;
+    }
+
+    static AudioClip CriarSomPortal()
+    {
+        const int taxa = 44100;
+        const float duracao = 0.52f;
+        int total = Mathf.CeilToInt(taxa * duracao);
+        float[] dados = new float[total];
+        float f1 = 0f, f2 = 0f;
+        for (int i = 0; i < total; i++)
+        {
+            float t = i / (float)total;
+            float freq1 = Mathf.Lerp(260f, 1180f, Mathf.SmoothStep(0f, 1f, t));
+            float freq2 = freq1 * 1.5f;
+            f1 += 2f * Mathf.PI * freq1 / taxa;
+            f2 += 2f * Mathf.PI * freq2 / taxa;
+            float env = Mathf.Sin(t * Mathf.PI) * (1f - 0.35f * t);
+            dados[i] = (Mathf.Sin(f1) * 0.38f + Mathf.Sin(f2) * 0.24f) * env;
+        }
+        AudioClip clip = AudioClip.Create("PortalQuasar", total, 1, taxa, false);
         clip.SetData(dados, 0);
         return clip;
     }

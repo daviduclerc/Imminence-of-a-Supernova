@@ -126,6 +126,15 @@ public static class GameBootstrap
         fasesDaEstrela.obstaculos = obstaculos;
         fasesDaEstrela.cameraJogo = camera;
 
+        QuasarPhaseController fendaQuasar = new GameObject("ControladorFendaQuasar")
+            .AddComponent<QuasarPhaseController>();
+        fendaQuasar.jogador = jogador;
+        fendaQuasar.chao = chao;
+        fendaQuasar.obstaculos = obstaculos;
+        fendaQuasar.asteroides = asteroides;
+        fendaQuasar.desafioMeteoros = desafio;
+        fendaQuasar.cenarioBuracoNegro = buracoNegro;
+
         // Vazio quase preto e estrelas discretas; o buraco negro fica em primeiro plano.
         Texture2D mapaEstelar = SpaceEnvironment.CriarCeuRealista();
         Shader shaderCeu = Shader.Find("Skybox/Panoramic");

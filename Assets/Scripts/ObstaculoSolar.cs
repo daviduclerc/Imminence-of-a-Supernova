@@ -10,6 +10,11 @@ public sealed class ObstaculoSolar : MonoBehaviour
     public const float ProfundidadeBarreira = 0.48f;
     static readonly Color Laranja = new Color(1f, 0.36f, 0.045f);
     static readonly Color Vermelho = new Color(1f, 0.095f, 0.045f);
+    static readonly Color GrafiteEscuro = new Color(0.14f, 0.14f, 0.16f);
+    static readonly Color PretoObsidiana = new Color(0.016f, 0.016f, 0.020f);
+    static readonly Color CaixaEscura = new Color(0.026f, 0.029f, 0.036f);
+    static readonly Color MolduraAco = new Color(0.072f, 0.078f, 0.092f);
+    static readonly Color AmbarAlerta = new Color(0.92f, 0.52f, 0.10f);
     static Mesh malhaPiramide;
     static Material materialFaiscas;
 
@@ -18,24 +23,66 @@ public sealed class ObstaculoSolar : MonoBehaviour
     ParticleSystem faiscas;
     MaterialPropertyBlock propriedades;
     Color cor;
+    bool modoPreto;
     Bounds envelope;
     float pulsoAte;
     bool passagemLimpa;
     public bool SomDeTravessia { get; private set; }
     public Bounds Limites => new Bounds(transform.position + envelope.center, envelope.size);
 
-    public static ObstaculoSolar Criar(Transform pai, Vector3 posicao, float larguraFaixa, bool piramide, bool singelo)
+    public static ObstaculoSolar Criar(Transform pai, Vector3 posicao, float larguraFaixa, bool piramide, bool singelo, bool estiloPreto = false)
     {
         var raiz = new GameObject(piramide ? "Pirâmide de salto" : "Barreira suspensa");
         raiz.transform.SetParent(pai, false);
         raiz.transform.localPosition = posicao;
         var obstaculo = raiz.AddComponent<ObstaculoSolar>();
-        obstaculo.cor = piramide ? Laranja : Vermelho;
+        obstaculo.modoPreto = estiloPreto;
+        obstaculo.cor = estiloPreto ? GrafiteEscuro : (piramide ? Laranja : Vermelho);
         obstaculo.SomDeTravessia = singelo;
         if (piramide) obstaculo.MontarPiramide(larguraFaixa * 0.85f);
         else obstaculo.MontarBarreira(larguraFaixa * 0.87f);
         if (singelo || !piramide) obstaculo.MontarFaixasDeAviso(larguraFaixa);
         obstaculo.CriarFaiscas(piramide ? AlturaPiramide : VaoDaBarreira);
+        obstaculo.propriedades = new MaterialPropertyBlock();
+        return obstaculo;
+    }
+
+    /// <summary>Cria uma fileira contínua de caixas metálicas ao longo do eixo Z (obstáculo longo que exige troca de faixa).</summary>
+    public static ObstaculoSolar CriarCaixaContinua(Transform pai, Vector3 posicaoInicio, float larguraFaixa, float comprimento, bool estiloPreto)
+    {
+        comprimento = Mathf.Max(4f, comprimento);
+        var raiz = new GameObject("CaixasContinuas");
+        raiz.transform.SetParent(pai, false);
+        raiz.transform.localPosition = posicaoInicio + Vector3.forward * (comprimento * 0.5f);
+        var obstaculo = raiz.AddComponent<ObstaculoSolar>();
+        obstaculo.modoPreto = estiloPreto;
+        obstaculo.cor = estiloPreto ? GrafiteEscuro : Laranja;
+        obstaculo.SomDeTravessia = true;
+        obstaculo.MontarCaixasContinuas(larguraFaixa * 0.84f, comprimento);
+        obstaculo.CriarFaiscas(1.1f);
+        obstaculo.propriedades = new MaterialPropertyBlock();
+        return obstaculo;
+    }
+
+    /// <summary>Cria uma única caixa de carga industrial ocupando uma faixa.</summary>
+    public static ObstaculoSolar CriarCaixa(Transform pai, Vector3 posicao, float larguraFaixa, bool estiloPreto)
+    {
+        var raiz = new GameObject("CaixaIndustrial");
+        raiz.transform.SetParent(pai, false);
+        raiz.transform.localPosition = posicao;
+        var obstaculo = raiz.AddComponent<ObstaculoSolar>();
+        obstaculo.modoPreto = estiloPreto;
+        obstaculo.cor = estiloPreto ? GrafiteEscuro : Laranja;
+        obstaculo.SomDeTravessia = true;
+        float largura = larguraFaixa * 0.84f;
+        float profundidade = larguraFaixa * 0.84f;
+        const float altura = 1.62f;
+        Material matCorpo = Visual.MatMetal(CaixaEscura, 0.45f);
+        Material matMoldura = Visual.MatMetal(MolduraAco, 0.72f);
+        Material matAmbar = Visual.Mat(AmbarAlerta, true);
+        obstaculo.MontarModuloCaixa(0f, largura, altura, profundidade, true, matCorpo, matMoldura, matAmbar);
+        obstaculo.AdicionarVolume(altura * 0.5f, new Vector3(largura - 0.06f, altura, profundidade - 0.04f));
+        obstaculo.CriarFaiscas(altura * 0.65f);
         obstaculo.propriedades = new MaterialPropertyBlock();
         return obstaculo;
     }
@@ -48,7 +95,7 @@ public sealed class ObstaculoSolar : MonoBehaviour
         corpo.transform.SetParent(transform, false);
         corpo.transform.localScale = new Vector3(largura, y, z);
         corpo.AddComponent<MeshFilter>().sharedMesh = malhaPiramide;
-        corpo.AddComponent<MeshRenderer>().sharedMaterial = TechObstacleMaterials.Obter(false);
+        corpo.AddComponent<MeshRenderer>().sharedMaterial = modoPreto ? Visual.MatMetal(PretoObsidiana, 0.35f) : TechObstacleMaterials.Obter(false);
 
         Vector3[] basePiramide = Cantos(largura, z);
         var brilho = new List<Renderer>(8);
@@ -74,7 +121,7 @@ public sealed class ObstaculoSolar : MonoBehaviour
         float centro = VaoDaBarreira + altura * 0.5f;
         var chassi = Visual.Forma(PrimitiveType.Cube, "Painel suspenso", transform, Vector3.up * centro,
             new Vector3(largura, altura, ProfundidadeBarreira), cor, raio: 0f);
-        chassi.GetComponent<Renderer>().sharedMaterial = TechObstacleMaterials.Obter(false);
+        chassi.GetComponent<Renderer>().sharedMaterial = modoPreto ? Visual.MatMetal(PretoObsidiana, 0.35f) : TechObstacleMaterials.Obter(false);
 
         float frente = -ProfundidadeBarreira * 0.5f - 0.024f;
         float metade = largura * 0.5f;
@@ -88,13 +135,178 @@ public sealed class ObstaculoSolar : MonoBehaviour
         AdicionarVolume(centro, new Vector3(largura - 0.07f, altura, ProfundidadeBarreira - 0.05f));
     }
 
+    void MontarCaixasContinuas(float largura, float comprimento)
+    {
+        const float altura = 1.72f;
+        const float tamanhoModulo = 2.6f;
+        int blocos = Mathf.Max(2, Mathf.RoundToInt(comprimento / tamanhoModulo));
+        float passoZ = comprimento / blocos;
+        float profBloco = passoZ - 0.12f;
+
+        Material matCorpo = Visual.MatMetal(CaixaEscura, 0.55f);
+        Material matMoldura = Visual.MatMetal(MolduraAco, 0.80f);
+        Material matAmbar = Visual.Mat(AmbarAlerta, true);
+        Color azulGelo = new Color(0.28f, 0.82f, 1f);
+        Material matAzul = Visual.Mat(azulGelo, true);
+
+        // Chassi contínuo escuro interligando toda a parede.
+        Visual.Forma(PrimitiveType.Cube, "NucleoParedeContinua", transform,
+            new Vector3(0f, altura * 0.5f, 0f),
+            new Vector3(largura * 0.84f, altura * 0.90f, comprimento - 0.06f), PretoObsidiana, raio: 0.02f)
+            .GetComponent<Renderer>().sharedMaterial = Visual.MatMetal(PretoObsidiana, 0.5f);
+
+        // Trilhos superiores longitudinais contínuos em aço + filete luminoso lateral discreto.
+        float hx = largura * 0.47f;
+        for (int sx = -1; sx <= 1; sx += 2)
+        {
+            Visual.Forma(PrimitiveType.Cube, "TrilhoTopoParede", transform,
+                new Vector3(sx * hx, altura - 0.07f, 0f),
+                new Vector3(0.11f, 0.14f, comprimento), MolduraAco, raio: 0.015f)
+                .GetComponent<Renderer>().sharedMaterial = matMoldura;
+
+            Visual.Forma(PrimitiveType.Cube, "TrilhoBaseParede", transform,
+                new Vector3(sx * hx, 0.08f, 0f),
+                new Vector3(0.12f, 0.16f, comprimento), MolduraAco, raio: 0.015f)
+                .GetComponent<Renderer>().sharedMaterial = matMoldura;
+
+            Visual.Forma(PrimitiveType.Cube, "FileteLateralParede", transform,
+                new Vector3(sx * (largura * 0.505f), altura * 0.72f, 0f),
+                new Vector3(0.022f, 0.042f, comprimento - 0.16f), azulGelo, true, raio: 0f)
+                .GetComponent<Renderer>().sharedMaterial = matAzul;
+        }
+
+        // Placas blindadas segmentadas ao longo da parede.
+        for (int i = 0; i < blocos; i++)
+        {
+            float zLocal = -comprimento * 0.5f + (i + 0.5f) * passoZ;
+            Visual.Forma(PrimitiveType.Cube, "PainelBlindado", transform,
+                new Vector3(0f, altura * 0.5f, zLocal),
+                new Vector3(largura * 0.96f, altura * 0.84f, profBloco), CaixaEscura, raio: 0.03f)
+                .GetComponent<Renderer>().sharedMaterial = matCorpo;
+
+            // Costela estrutural entre os módulos.
+            if (i < blocos - 1)
+            {
+                float zJunta = -comprimento * 0.5f + (i + 1) * passoZ;
+                Visual.Forma(PrimitiveType.Cube, "NervuraParede", transform,
+                    new Vector3(0f, altura * 0.5f, zJunta),
+                    new Vector3(largura * 1.01f, altura * 0.96f, 0.10f), MolduraAco, raio: 0.015f)
+                    .GetComponent<Renderer>().sharedMaterial = matMoldura;
+            }
+        }
+
+        // Face frontal da parede contínua: moldura reforçada e faixas de alerta âmbar nítidas.
+        float zFrente = -comprimento * 0.5f - 0.01f;
+        Visual.Forma(PrimitiveType.Cube, "MolduraFrontalTopo", transform,
+            new Vector3(0f, altura - 0.07f, zFrente),
+            new Vector3(largura, 0.14f, 0.10f), MolduraAco, raio: 0.015f)
+            .GetComponent<Renderer>().sharedMaterial = matMoldura;
+        Visual.Forma(PrimitiveType.Cube, "MolduraFrontalBase", transform,
+            new Vector3(0f, 0.08f, zFrente),
+            new Vector3(largura, 0.16f, 0.10f), MolduraAco, raio: 0.015f)
+            .GetComponent<Renderer>().sharedMaterial = matMoldura;
+
+        for (int sy = 0; sy < 2; sy++)
+        {
+            float yBarra = sy == 0 ? altura * 0.78f : altura * 0.24f;
+            Visual.Forma(PrimitiveType.Cube, "BarraAlertaFrontal", transform,
+                new Vector3(0f, yBarra, zFrente - 0.045f),
+                new Vector3(largura * 0.74f, 0.075f, 0.025f), AmbarAlerta, true, raio: 0f)
+                .GetComponent<Renderer>().sharedMaterial = matAmbar;
+        }
+
+        AdicionarVolume(altura * 0.5f, new Vector3(largura - 0.06f, altura, comprimento - 0.04f));
+    }
+
+    void MontarModuloCaixa(float zLocal, float largura, float altura, float profundidade, bool frenteCompleta,
+        Material matCorpo, Material matMoldura, Material matAmbar)
+    {
+        var caixa = new GameObject("ModuloCaixa").transform;
+        caixa.SetParent(transform, false);
+        caixa.localPosition = new Vector3(0f, altura * 0.5f, zLocal);
+
+        // Miolo escuro metálico recuado.
+        Visual.Forma(PrimitiveType.Cube, "CorpoCaixa", caixa, Vector3.zero,
+            new Vector3(largura * 0.92f, altura * 0.94f, profundidade * 0.94f), CaixaEscura, raio: 0.03f)
+            .GetComponent<Renderer>().sharedMaterial = matCorpo;
+
+        // Moldura externa em aço nos cantos e bordas horizontais.
+        float hx = largura * 0.46f, hy = altura * 0.46f, hz = profundidade * 0.46f;
+        for (int sx = -1; sx <= 1; sx += 2)
+        for (int sz = -1; sz <= 1; sz += 2)
+            Visual.Forma(PrimitiveType.Cube, "ColunaCaixa", caixa,
+                new Vector3(sx * hx, 0f, sz * hz), new Vector3(0.14f, altura, 0.14f), MolduraAco, raio: 0.015f)
+                .GetComponent<Renderer>().sharedMaterial = matMoldura;
+
+        for (int sy = -1; sy <= 1; sy += 2)
+        for (int sz = -1; sz <= 1; sz += 2)
+            Visual.Forma(PrimitiveType.Cube, "VigaXCaixa", caixa,
+                new Vector3(0f, sy * hy, sz * hz), new Vector3(largura, 0.14f, 0.14f), MolduraAco, raio: 0.015f)
+                .GetComponent<Renderer>().sharedMaterial = matMoldura;
+
+        for (int sy = -1; sy <= 1; sy += 2)
+        for (int sx = -1; sx <= 1; sx += 2)
+            Visual.Forma(PrimitiveType.Cube, "VigaZCaixa", caixa,
+                new Vector3(sx * hx, sy * hy, 0f), new Vector3(0.14f, 0.14f, profundidade), MolduraAco, raio: 0.015f)
+                .GetComponent<Renderer>().sharedMaterial = matMoldura;
+
+        // Travessas em X nas duas laterais + filetes âmbar nos cantos.
+        float diagLateral = Mathf.Sqrt(altura * altura * 0.58f + profundidade * profundidade * 0.58f);
+        for (int sx = -1; sx <= 1; sx += 2)
+        {
+            for (int d = -1; d <= 1; d += 2)
+            {
+                GameObject xSide = Visual.Forma(PrimitiveType.Cube, "XLateral", caixa,
+                    new Vector3(sx * (largura * 0.46f), 0f, 0f),
+                    new Vector3(0.06f, 0.11f, diagLateral), MolduraAco, raio: 0f);
+                xSide.GetComponent<Renderer>().sharedMaterial = matMoldura;
+                xSide.transform.localRotation = Quaternion.Euler(d * 42f, 0f, 0f);
+            }
+            Visual.Forma(PrimitiveType.Cube, "LuzCantoLateral", caixa,
+                new Vector3(sx * (largura * 0.485f), -hy + 0.10f, -hz + 0.10f),
+                new Vector3(0.025f, 0.14f, 0.05f), AmbarAlerta, true, raio: 0f)
+                .GetComponent<Renderer>().sharedMaterial = matAmbar;
+        }
+
+        if (!frenteCompleta) return;
+
+        // Face frontal da caixa: X em relevo e faixas de alerta preto/âmbar no topo e na base.
+        float zFrente = -profundidade * 0.47f;
+        float diagFrente = Mathf.Sqrt(largura * largura * 0.56f + altura * altura * 0.56f);
+        for (int d = -1; d <= 1; d += 2)
+        {
+            GameObject xFront = Visual.Forma(PrimitiveType.Cube, "XFrontal", caixa,
+                new Vector3(0f, 0f, zFrente),
+                new Vector3(diagFrente, 0.11f, 0.05f), MolduraAco, raio: 0f);
+            xFront.GetComponent<Renderer>().sharedMaterial = matMoldura;
+            xFront.transform.localRotation = Quaternion.Euler(0f, 0f, d * 43f);
+        }
+
+        const int listras = 4;
+        float larguraFaixaAlerta = largura * 0.72f;
+        float passoListra = larguraFaixaAlerta / listras;
+        for (int sy = -1; sy <= 1; sy += 2)
+        {
+            float yFaixa = sy * (hy - 0.13f);
+            for (int k = 0; k < listras; k++)
+            {
+                float xListra = -larguraFaixaAlerta * 0.5f + (k + 0.5f) * passoListra;
+                GameObject listra = Visual.Forma(PrimitiveType.Cube, "ListraAlerta", caixa,
+                    new Vector3(xListra, yFaixa, zFrente - 0.02f),
+                    new Vector3(passoListra * 0.52f, 0.085f, 0.025f), AmbarAlerta, true, raio: 0f);
+                listra.GetComponent<Renderer>().sharedMaterial = matAmbar;
+                listra.transform.localRotation = Quaternion.Euler(0f, 0f, 24f);
+            }
+        }
+    }
+
     void MontarFaixasDeAviso(float largura)
     {
         for (int i = -1; i <= 1; i++)
         {
             var aviso = Visual.Forma(PrimitiveType.Cube, "Marca de alerta no piso", transform,
                 new Vector3(i * largura * 0.22f, 0.024f, -0.94f), new Vector3(0.12f, 0.01f, 0.38f),
-                cor * 0.75f, brilhante: true, raio: 0f);
+                cor * (modoPreto ? 0.55f : 0.75f), brilhante: !modoPreto, raio: 0f);
             aviso.transform.localRotation = Quaternion.Euler(0f, 32f, 0f);
         }
     }
@@ -102,7 +314,9 @@ public sealed class ObstaculoSolar : MonoBehaviour
     Renderer Trilho(string nome, Vector3 a, Vector3 b, float espessura)
     {
         var aresta = Visual.Forma(PrimitiveType.Cube, nome, transform, (a + b) * 0.5f,
-            new Vector3(espessura, espessura, (a - b).magnitude), cor, brilhante: true, raio: 0f);
+            new Vector3(espessura, espessura, (a - b).magnitude), cor, brilhante: !modoPreto, raio: 0f);
+        if (modoPreto)
+            aresta.GetComponent<Renderer>().sharedMaterial = Visual.MatMetal(cor, 0.4f);
         aresta.transform.localRotation = Quaternion.LookRotation(b - a,
             Mathf.Abs((b - a).normalized.y) > 0.99f ? Vector3.forward : Vector3.up);
         return aresta.GetComponent<Renderer>();
@@ -159,7 +373,7 @@ public sealed class ObstaculoSolar : MonoBehaviour
 
     void LateUpdate()
     {
-        if (emissores == null) return;
+        if (emissores == null || modoPreto) return;
         float pulso = Mathf.Clamp01((pulsoAte - Time.time) / 0.33f);
         float brilho = 1.5f + Mathf.Sin(Time.time * 5f + transform.position.z * 0.2f) * 0.35f;
         Color tom = Color.Lerp(cor, passagemLimpa ? Color.yellow : Color.red, pulso);

@@ -34,6 +34,12 @@ public sealed class MeteorChallenge : MonoBehaviour
 
     public bool EmEvento => fase != Fase.Espera;
 
+    public void AjustarFaixas()
+    {
+        if (jogador == null) return;
+        faixaSegura = Mathf.Clamp(faixaSegura, 0, Mathf.Max(0, jogador.quantidadeFaixas - 1));
+    }
+
     void Start()
     {
         jogo = GameManager.Instancia;
@@ -73,7 +79,7 @@ public sealed class MeteorChallenge : MonoBehaviour
             caixaAnterior = jogador.Limites;
             pausado = false;
         }
-        if (!configuracao.ativado || jogo.Estado != EstadoJogo.Jogando || jogador.quantidadeFaixas < 2)
+        if (!configuracao.ativado || jogo.Estado != EstadoJogo.Jogando || jogador.quantidadeFaixas < 2 || jogo.EmFendaQuasar)
         {
             if (EmEvento) Encerrar();
             filtroDaChuva.weight = 0f;
@@ -166,8 +172,8 @@ public sealed class MeteorChallenge : MonoBehaviour
         Encerrar();
         if (!houveImpacto) return;
         jogo.RegistrarRaidDeMeteoros();
-        if (jogo.Estado == EstadoJogo.Jogando && jogo.RaidsSuperadas <= GameManager.MetaRaids)
-            GameplayHud.Avisar("RAID SUPERADA", $"{jogo.RaidsSuperadas}/{GameManager.MetaRaids} raids de meteoros", EstiloUI.Ciano);
+        if (jogo.Estado == EstadoJogo.Jogando)
+            GameplayHud.Avisar("RAID SUPERADA", $"{jogo.RaidsSuperadas} {(jogo.RaidsSuperadas == 1 ? "raid superada" : "raids superadas")}", EstiloUI.Ciano);
     }
 
     bool AplicarDano()

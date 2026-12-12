@@ -28,6 +28,14 @@ public class CameraFollow : MonoBehaviour
     static CameraFollow instancia;
     Camera cam;
     float tremorInicio, tremorAte, tremorForca, tremorSemente;
+    float giroLateral, extraFov;
+
+    public static void DefinirGiroLateral(float graus, float fovExtra = 0f)
+    {
+        if (instancia == null) return;
+        instancia.giroLateral = graus;
+        instancia.extraFov = fovExtra;
+    }
 
     void Awake()
     {
@@ -104,8 +112,8 @@ public class CameraFollow : MonoBehaviour
         }
 
         transform.position = p;
-        transform.rotation = Quaternion.Euler(inclinacao, 0f, 0f);
+        transform.rotation = Quaternion.Euler(inclinacao, 0f, giroLateral);
 
-        if (cam != null) cam.fieldOfView = fovNormal;
+        if (cam != null) cam.fieldOfView = fovNormal + extraFov;
     }
 }

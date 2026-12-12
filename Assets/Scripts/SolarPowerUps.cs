@@ -1,6 +1,6 @@
 using UnityEngine;
 
-public enum PoderSolar { Escudo, Dobro, Ima }
+public enum PoderSolar { Escudo, Dobro, Ima, Portal }
 
 // Efeitos visuais independentes do material e da colisão do Sol.
 public sealed class SolarPowerUps : MonoBehaviour
@@ -11,8 +11,17 @@ public sealed class SolarPowerUps : MonoBehaviour
     PlayerController jogador;
     Transform[] efeitos = new Transform[3];
     Transform esferaOrbitalEscudo;
-    public static Color Cor(PoderSolar p) => p == PoderSolar.Escudo ? new Color(0.82f,0.95f,1f) : p == PoderSolar.Dobro ? new Color(1f,0.7f,0.12f) : new Color(0.72f,0.25f,1f);
-    public static string Nome(PoderSolar p) => p == PoderSolar.Escudo ? "ESCUDO" : p == PoderSolar.Dobro ? "2X PONTOS" : "IMÃ";
+    public static Color Cor(PoderSolar p) =>
+        p == PoderSolar.Escudo ? new Color(0.82f, 0.95f, 1f) :
+        p == PoderSolar.Dobro ? new Color(1f, 0.7f, 0.12f) :
+        p == PoderSolar.Ima ? new Color(0.72f, 0.25f, 1f) :
+        new Color(0.16f, 1f, 0.80f);
+
+    public static string Nome(PoderSolar p) =>
+        p == PoderSolar.Escudo ? "ESCUDO" :
+        p == PoderSolar.Dobro ? "2X PONTOS" :
+        p == PoderSolar.Ima ? "IMÃ" :
+        "FENDA QUASAR";
     void Start()
     {
         jogador = GetComponent<PlayerController>();
@@ -103,6 +112,24 @@ public sealed class SolarPowerUps : MonoBehaviour
     public static GameObject CriarColetavel(Transform pai, Vector3 pos, PoderSolar p)
     {
         var t=Raiz("PowerUp_"+p,pai); t.position=pos; Color c=Cor(p);
+        if (p == PoderSolar.Portal)
+        {
+            Color magenta = new Color(1f, 0.24f, 0.84f);
+            // Moldura octogonal externa + losango dimensional inclinado + 3 trilhas internas representando a fase de 3 linhas.
+            Anel(t, c, Quaternion.identity, 0.58f, 0.06f, 8);
+            Anel(t, magenta, Quaternion.Euler(0f, 32f, 45f), 0.43f, 0.048f, 4);
+            Anel(t, magenta, Quaternion.Euler(0f, -32f, 45f), 0.43f, 0.048f, 4);
+            Linha(t, Color.white, new[] { new Vector3(-0.15f, -0.20f, 0f), new Vector3(-0.15f, 0.20f, 0f) }, 0.048f);
+            Linha(t, c, new[] { new Vector3(0f, -0.26f, 0f), new Vector3(0f, 0.26f, 0f) }, 0.058f);
+            Linha(t, Color.white, new[] { new Vector3(0.15f, -0.20f, 0f), new Vector3(0.15f, 0.20f, 0f) }, 0.048f);
+            var nucleo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            nucleo.name = "Nucleo_Portal_Quasar";
+            nucleo.transform.SetParent(t, false);
+            nucleo.transform.localScale = Vector3.one * 0.16f;
+            Destroy(nucleo.GetComponent<Collider>());
+            nucleo.GetComponent<Renderer>().sharedMaterial = Visual.Mat(magenta, true);
+            return t.gameObject;
+        }
         Anel(t,c,Quaternion.identity,0.51f,0.055f,6);
         // Símbolos geométricos 3D, sem depender de fontes ou texturas externas.
         if(p==PoderSolar.Escudo) Linha(t,c,new[]{new Vector3(-.29f,.23f,0),new Vector3(0,.32f,0),new Vector3(.29f,.23f,0),new Vector3(.24f,-.12f,0),new Vector3(0,-.34f,0),new Vector3(-.24f,-.12f,0)},.075f,true);

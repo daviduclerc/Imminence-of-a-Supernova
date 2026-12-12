@@ -33,9 +33,12 @@ float3 PistaNaDirecao(float3 origem, float3 r)
     float k = (ponto.x + meia) / faixa;
     float distLinha = abs(k - round(k)) * faixa;
     float linha = (1.0 - smoothstep(0.02, 0.06, distLinha)) * dentro;
-    // Mesmas cores das linhas reais: ciano entre as faixas, violeta nas bordas.
+    // Mesmas cores das linhas reais: ciano/violeta na fase 1, azul-gelo/âmbar na fase 2.
     float borda = step(abs(ponto.x), meia + 0.1) * step(meia - faixa * 0.5, abs(ponto.x));
-    cor += lerp(float3(0.30, 0.85, 1.0), float3(0.62, 0.32, 1.0), borda) * 2.2 * linha;
+    float quasar = saturate(_PistaFaixas.z);
+    float3 corInterna = lerp(float3(0.30, 0.85, 1.0), float3(0.28, 0.80, 1.0), quasar);
+    float3 corExterna = lerp(float3(0.62, 0.32, 1.0), float3(1.0, 0.50, 0.12), quasar);
+    cor += lerp(corInterna, corExterna, borda) * lerp(2.2, 1.6, quasar) * linha;
     // Ao longe o piso some no escuro, como no reflexo de verdade.
     return cor * exp(-t * 0.04) * dentro;
 }

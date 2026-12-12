@@ -139,6 +139,24 @@ public class CampoDeAsteroides : MonoBehaviour
         }
     }
 
+    /// <summary>Atualiza a largura da pista e afasta asteroides que ficariam dentro da nova margem.</summary>
+    public void DefinirMeiaLarguraPista(float novaMeiaLargura)
+    {
+        meiaLarguraPista = Mathf.Max(1f, novaMeiaLargura);
+        float margemMinima = meiaLarguraPista + distanciaLateral.x;
+        Vector3 posJogador = jogador != null ? jogador.position : Vector3.zero;
+        for (int i = 0; i < corpos.Count; i++)
+        {
+            Corpo c = corpos[i];
+            if (Mathf.Abs(c.posicaoBase.x) < margemMinima)
+            {
+                float sinal = c.posicaoBase.x < 0f ? -1f : 1f;
+                c.posicaoBase.x = sinal * (margemMinima + Random.Range(0.5f, 4f));
+                Atualizar(c, posJogador);
+            }
+        }
+    }
+
     void OnDestroy()
     {
         foreach (Mesh rocha in rochas) if (rocha != null) Destroy(rocha);
