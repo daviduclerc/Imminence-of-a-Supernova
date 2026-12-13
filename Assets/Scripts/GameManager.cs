@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
@@ -81,8 +82,16 @@ public class GameManager : MonoBehaviour
     MainMenuUI menuInicial;
     PauseMenuUI menuPausa;
     SunDeathSequence morteSolar;
-    AudioSource audioFonte;
+    AudioSource audioFonte, audioMeteoros, audioOndaMeteoros;
+    AudioSource audioTrilhaA, audioTrilhaB, trilhaAtual;
+    Coroutine transicaoTrilha;
+    float volumeMusica = 0.8f;
+    public static float VolumeEfeitos { get; private set; } = 1f;
     AudioClip somMoeda, somPulo, somBatida, somBonus, somCor, somTiro, somGravidade, somEstilingue, somTravessia, somPortal;
+    AudioClip somMeteoro, somOndaMeteoro, somMorteSol, somExplosaoMeteoro, somExplosaoSolar;
+    AudioClip somMovimentoVertical, somMovimentoLateral;
+    AudioClip musicaInicio, musicaJogo, musicaMeteoros;
+    AudioClip somHoverMenu, somVoltarMenu, somConfirmarMenu;
     GUIStyle estilo;
 
     [Header("Power-ups solares e fases")]
@@ -167,14 +176,41 @@ public class GameManager : MonoBehaviour
         AbrirHistoricoNoInicio = abrirHistoricoAoCarregar;
         abrirHistoricoAoCarregar = false;
 
+        VolumeEfeitos = Mathf.Clamp01(PlayerPrefs.GetFloat("VolumeEfeitos", 1f));
+        volumeMusica = Mathf.Clamp01(PlayerPrefs.GetFloat("VolumeMusica", 0.8f));
         audioFonte = gameObject.AddComponent<AudioSource>();
         audioFonte.playOnAwake = false;
-        somMoeda = CriarTom("Moeda", 900f, 1400f, 0.08f);
+        audioFonte.volume = VolumeEfeitos;
+        audioMeteoros = gameObject.AddComponent<AudioSource>();
+        audioMeteoros.playOnAwake = false;
+        audioMeteoros.loop = false;
+        audioMeteoros.spatialBlend = 0f;
+        audioMeteoros.priority = 32;
+        audioMeteoros.volume = VolumeEfeitos;
+        audioTrilhaA = gameObject.AddComponent<AudioSource>();
+        audioTrilhaB = gameObject.AddComponent<AudioSource>();
+        ConfigurarFonteMusical(audioTrilhaA);
+        ConfigurarFonteMusical(audioTrilhaB);
+        musicaInicio = Resources.Load<AudioClip>("Audio/introIncioSol");
+        somHoverMenu = Resources.Load<AudioClip>("Audio/Menu/navegacaoMenu");
+        somVoltarMenu = Resources.Load<AudioClip>("Audio/Menu/retornoCancelar");
+        somConfirmarMenu = Resources.Load<AudioClip>("Audio/Menu/confirmacaoMenu");
+        somMovimentoVertical = Resources.Load<AudioClip>("Audio/move_down");
+        somMovimentoLateral = Resources.Load<AudioClip>("Audio/move-left-rigth");
+        musicaJogo = Resources.Load<AudioClip>("Audio/LoopCentralPulseOfGrid");
+        musicaMeteoros = Resources.Load<AudioClip>("Audio/LoopCentralPulseOfGrid2");
+        somMoeda = Resources.Load<AudioClip>("Audio/Elementos/moedas") ?? CriarTom("Moeda", 900f, 1400f, 0.08f);
         somPulo = CriarTom("Pulo", 300f, 620f, 0.12f);
         somBatida = CriarTom("Batida", 220f, 40f, 0.45f);
         somBonus = CriarTom("Bonus", 500f, 1100f, 0.28f);
         somCor = CriarTom("Cor", 700f, 760f, 0.06f);
-        somTiro = CriarTom("Tiro", 1200f, 250f, 0.2f);
+        somTiro = Resources.Load<AudioClip>("Audio/inimigos/tiroInimigo") ?? CriarTom("Tiro", 1200f, 250f, 0.2f);
+        somMeteoro = Resources.Load<AudioClip>("Audio/inimigos/meteoro");
+        somOndaMeteoro = Resources.Load<AudioClip>("Audio/inimigos/onda");
+        if (somOndaMeteoro != null) somOndaMeteoro.LoadAudioData();
+        somMorteSol = Resources.Load<AudioClip>("Audio/movimentacao/morteSol");
+        somExplosaoMeteoro = CriarSomExplosaoMeteoro();
+        somExplosaoSolar = CriarSomExplosaoSolar();
         somGravidade = CriarTom("Gravidade", 140f, 55f, 0.6f);
         somEstilingue = CriarTom("Estilingue", 320f, 1500f, 0.45f);
         somTravessia = CriarTom("Travessia limpa", 530f, 920f, 0.12f);
@@ -184,6 +220,7 @@ public class GameManager : MonoBehaviour
     void Update()
     {
         if (carregandoCena) return;
+        AtualizarVolumeSomOnda();
         switch (Estado)
         {
             case EstadoJogo.Menu:
@@ -242,6 +279,7 @@ public class GameManager : MonoBehaviour
     public void IniciarPartida()
     {
         if (Estado != EstadoJogo.Menu) return;
+        Pontos = 0f;
         Estado = EstadoJogo.Jogando;
         Time.timeScale = 1f;
     }
@@ -250,6 +288,8 @@ public class GameManager : MonoBehaviour
     {
         if (Estado != EstadoJogo.Jogando || carregandoCena) return;
         Estado = EstadoJogo.Pausado;
+        if (audioTrilhaA != null) audioTrilhaA.Pause();
+        if (audioTrilhaB != null) audioTrilhaB.Pause();
         Time.timeScale = 0f;
     }
 
@@ -257,6 +297,8 @@ public class GameManager : MonoBehaviour
     {
         if (Estado != EstadoJogo.Pausado || carregandoCena) return;
         Estado = EstadoJogo.Jogando;
+        if (audioTrilhaA != null) audioTrilhaA.UnPause();
+        if (audioTrilhaB != null) audioTrilhaB.UnPause();
         Time.timeScale = 1f;
     }
 
@@ -276,6 +318,7 @@ public class GameManager : MonoBehaviour
         int cena = Mathf.Max(0, SceneManager.GetActiveScene().buildIndex);
         if (cena >= SceneManager.sceneCountInBuildSettings) return;
         carregandoCena = true;
+        PararTrilhaPartida();
         if (Estado == EstadoJogo.Pausado) SalvarProgressoDaPartida();
         abrirHistoricoAoCarregar = mostrarHistorico;
         Time.timeScale = 1f;
@@ -314,7 +357,7 @@ public class GameManager : MonoBehaviour
         {
             float ganhoEstabilidade = EmFendaQuasar ? estabilidadePorMoeda * 1.25f : estabilidadePorMoeda;
             Estabilidade = Mathf.Min(100f, Estabilidade + ganhoEstabilidade);
-            Tocar(somMoeda, 0.5f);
+            Tocar(somMoeda, 0.7f);
         }
         else
         {
@@ -329,19 +372,79 @@ public class GameManager : MonoBehaviour
     {
         if (Estado != EstadoJogo.Jogando) return;
         RaidsSuperadas++;
-        VerificarVitoria();
     }
 
     void VerificarVitoria()
     {
         if (Estado != EstadoJogo.Jogando || Moedas < MetaMoedas || Pontos < MetaPontos) return;
         Estado = EstadoJogo.Vitoria;
+        PararTrilhaPartida();
         SalvarProgressoDaPartida();
     }
-    public void SomDePulo() => Tocar(somPulo, 0.5f);
+    public void SomHoverMenu() => Tocar(somHoverMenu, 0.3f);
+    public void SomVoltarMenu() => Tocar(somVoltarMenu, 0.3f);
+    public void SomConfirmarMenu() => Tocar(somConfirmarMenu, 0.3f);
+    public void SomDePulo() => Tocar(somMovimentoVertical != null ? somMovimentoVertical : somPulo, 0.85f);
+    public void SomDeMovimentoVertical() => Tocar(somMovimentoVertical, 0.85f);
+    public void SomDeMovimentoLateral() => Tocar(somMovimentoLateral, 0.75f);
     public void SomDeCor() => Tocar(somCor, 0.4f);
     public void SomDeTiro() => Tocar(somTiro, 0.6f);
     public void SomDeImpacto() => Tocar(somBatida, 0.55f);
+    public void SomOndaMeteoro()
+    {
+        if (somOndaMeteoro == null || Estado != EstadoJogo.Jogando) return;
+        if (audioOndaMeteoros == null)
+        {
+            audioOndaMeteoros = gameObject.AddComponent<AudioSource>();
+            audioOndaMeteoros.playOnAwake = false;
+            audioOndaMeteoros.loop = false;
+            audioOndaMeteoros.spatialBlend = 0f;
+            audioOndaMeteoros.priority = 48;
+        }
+        // Um som por fileira. O início silencioso do arquivo é pulado para que o
+        // efeito aconteça durante a descida, e não só depois do impacto.
+        if (audioOndaMeteoros.isPlaying) audioOndaMeteoros.Stop();
+        audioOndaMeteoros.clip = somOndaMeteoro;
+        audioOndaMeteoros.timeSamples = Mathf.Clamp(Mathf.RoundToInt(somOndaMeteoro.frequency * 1.35f),
+            0, Mathf.Max(0, somOndaMeteoro.samples - 1));
+        audioOndaMeteoros.volume = VolumeOndaMeteorosAtual();
+        audioOndaMeteoros.Play();
+    }
+
+    public void PararSomOndaMeteoro()
+    {
+        if (audioOndaMeteoros == null) return;
+        audioOndaMeteoros.Stop();
+        audioOndaMeteoros.clip = null;
+    }
+
+    float VolumeOndaMeteorosAtual() => VolumeEfeitos *
+        (audioMeteoros != null && audioMeteoros.isPlaying && audioMeteoros.clip == somExplosaoMeteoro ? 0.45f : 1f);
+
+    void AtualizarVolumeSomOnda()
+    {
+        if (audioOndaMeteoros != null && audioOndaMeteoros.isPlaying)
+            audioOndaMeteoros.volume = VolumeOndaMeteorosAtual();
+    }
+
+    public void SomMeteoroCaindo()
+    {
+        if (audioMeteoros != null && audioMeteoros.isPlaying)
+        {
+            if (audioMeteoros.clip != somOndaMeteoro) return;
+            audioMeteoros.Stop();
+        }
+        TocarMeteoro(somMeteoro, 0.78f, false);
+    }
+    public void SomImpactoMeteoro()
+    {
+        TocarMeteoro(somExplosaoMeteoro, 0.85f, true);
+    }
+    public void SomMorteSolar()
+    {
+        Tocar(somMorteSol, 0.9f);
+        Tocar(somExplosaoSolar, 0.85f);
+    }
     public void SomDeTravessia() => Tocar(somTravessia, 0.32f);
     public void PulsoTermico() { tempoImpulsoTermico = 0.55f; }
 
@@ -380,10 +483,10 @@ public class GameManager : MonoBehaviour
     {
         if (Estado != EstadoJogo.Jogando || carregandoCena) return;
         Estado = EstadoJogo.FimDeJogo;
+        PararTrilhaPartida();
         morteSolar.Iniciar();
         SalvarProgressoDaPartida();
     }
-
     void SalvarProgressoDaPartida()
     {
         if (progressoSalvo) return;
@@ -403,11 +506,139 @@ public class GameManager : MonoBehaviour
         PlayerPrefs.Save();
     }
 
+    public float VolumeMusica => volumeMusica;
+
+    public void DefinirVolumeMusica(float valor)
+    {
+        volumeMusica = Mathf.Clamp01(valor);
+        PlayerPrefs.SetFloat("VolumeMusica", volumeMusica);
+        if (transicaoTrilha == null && trilhaAtual != null)
+            trilhaAtual.volume = volumeMusica * GanhoDaTrilha(trilhaAtual.clip);
+    }
+
+    public void DefinirVolumeEfeitos(float valor)
+    {
+        VolumeEfeitos = Mathf.Clamp01(valor);
+        PlayerPrefs.SetFloat("VolumeEfeitos", VolumeEfeitos);
+        if (audioFonte != null) audioFonte.volume = VolumeEfeitos;
+        if (audioMeteoros != null) audioMeteoros.volume = VolumeEfeitos;
+        AtualizarVolumeSomOnda();
+        MeteorChallenge desafio = Object.FindAnyObjectByType<MeteorChallenge>();
+        if (desafio != null) desafio.DefinirVolumeEfeitos(VolumeEfeitos);
+    }
+
+    public void TocarIntroducaoPartida()
+    {
+        PararTrilhaPartida();
+        TocarTrilha(musicaInicio, false);
+    }
+
+    public void IniciarTrilhaPrincipal() => TocarTrilha(musicaJogo, true);
+
+    public void IniciarTrilhaMeteoros() => TocarTrilha(musicaMeteoros, true);
+
+    public void FinalizarTrilhaMeteoros()
+    {
+        if (Estado == EstadoJogo.Jogando) IniciarTrilhaPrincipal();
+        else PararTrilhaPartida();
+    }
+
+    public void PararTrilhaPartida()
+    {
+        PararSomOndaMeteoro();
+        if (transicaoTrilha != null) StopCoroutine(transicaoTrilha);
+        transicaoTrilha = null;
+        PararFonteMusical(audioTrilhaA);
+        PararFonteMusical(audioTrilhaB);
+        trilhaAtual = null;
+    }
+
+    void ConfigurarFonteMusical(AudioSource fonte)
+    {
+        fonte.playOnAwake = false;
+        fonte.loop = false;
+        fonte.spatialBlend = 0f;
+        fonte.volume = 0f;
+    }
+
+    static void PararFonteMusical(AudioSource fonte)
+    {
+        if (fonte == null) return;
+        fonte.Stop();
+        fonte.clip = null;
+        fonte.volume = 0f;
+    }
+
+    float GanhoDaTrilha(AudioClip clip) => clip == musicaMeteoros ? 0.15f : clip == musicaJogo ? 0.35f : clip == musicaInicio ? 0.55f : 1f;
+
+    void TocarTrilha(AudioClip clip, bool repetir)
+    {
+        if (clip == null || audioTrilhaA == null || audioTrilhaB == null) return;
+        if (trilhaAtual != null && trilhaAtual.clip == clip && trilhaAtual.isPlaying && trilhaAtual.loop == repetir) return;
+
+        AudioSource destino = audioTrilhaA.isPlaying && audioTrilhaA.clip == clip ? audioTrilhaA :
+            audioTrilhaB.isPlaying && audioTrilhaB.clip == clip ? audioTrilhaB : null;
+        if (destino == null) destino = trilhaAtual == audioTrilhaA ? audioTrilhaB : audioTrilhaA;
+
+        if (transicaoTrilha != null) StopCoroutine(transicaoTrilha);
+        transicaoTrilha = null;
+        if (!destino.isPlaying || destino.clip != clip)
+        {
+            destino.Stop();
+            destino.clip = clip;
+            destino.time = 0f;
+            destino.loop = repetir;
+            destino.volume = 0f;
+            destino.Play();
+        }
+        else destino.loop = repetir;
+
+        AudioSource origem = destino == audioTrilhaA ? audioTrilhaB : audioTrilhaA;
+        trilhaAtual = destino;
+        transicaoTrilha = StartCoroutine(FazerCrossfade(origem, destino, 0.75f));
+    }
+
+    IEnumerator FazerCrossfade(AudioSource origem, AudioSource destino, float duracao)
+    {
+        float ganhoOrigem = origem != null ? GanhoDaTrilha(origem.clip) : 1f;
+        float ganhoDestino = GanhoDaTrilha(destino.clip);
+        float baseOrigem = volumeMusica * ganhoOrigem;
+        float baseDestino = volumeMusica * ganhoDestino;
+        float volumeOrigemInicial = origem != null && origem.isPlaying && baseOrigem > 0f ? origem.volume / baseOrigem : 0f;
+        float volumeDestinoInicial = destino.isPlaying && baseDestino > 0f ? destino.volume / baseDestino : 0f;
+        float decorrido = 0f;
+        while (decorrido < duracao)
+        {
+            decorrido += Time.deltaTime;
+            float t = Mathf.Clamp01(decorrido / duracao);
+            if (origem != null) origem.volume = volumeMusica * ganhoOrigem * Mathf.Lerp(volumeOrigemInicial, 0f, t);
+            destino.volume = volumeMusica * ganhoDestino * Mathf.Lerp(volumeDestinoInicial, 1f, t);
+            yield return null;
+        }
+        PararFonteMusical(origem);
+        destino.volume = volumeMusica * ganhoDestino;
+        trilhaAtual = destino;
+        transicaoTrilha = null;
+    }
+
     // ---------- Sons gerados por código ----------
 
     void Tocar(AudioClip clip, float volume = 0.8f)
     {
         if (clip != null) audioFonte.PlayOneShot(clip, volume);
+    }
+
+    void TocarMeteoro(AudioClip clip, float volume, bool interromperAtual)
+    {
+        if (clip == null || audioMeteoros == null) return;
+        if (audioMeteoros.isPlaying)
+        {
+            if (!interromperAtual) return;
+            audioMeteoros.Stop();
+        }
+        audioMeteoros.clip = clip;
+        audioMeteoros.volume = VolumeEfeitos * volume;
+        audioMeteoros.Play();
     }
 
     static AudioClip CriarTom(string nome, float freqInicial, float freqFinal, float duracao)
@@ -446,6 +677,69 @@ public class GameManager : MonoBehaviour
             dados[i] = (Mathf.Sin(f1) * 0.38f + Mathf.Sin(f2) * 0.24f) * env;
         }
         AudioClip clip = AudioClip.Create("PortalQuasar", total, 1, taxa, false);
+        clip.SetData(dados, 0);
+        return clip;
+    }
+
+    static AudioClip CriarSomExplosaoMeteoro()
+    {
+        const int taxa = 44100;
+        const float duracao = 0.9f;
+        int total = Mathf.CeilToInt(taxa * duracao);
+        float[] dados = new float[total];
+        uint estado = 0xA341316Cu;
+        float faseGrave = 0f;
+
+        for (int i = 0; i < total; i++)
+        {
+            float t = i / (float)total;
+            estado ^= estado << 13;
+            estado ^= estado >> 17;
+            estado ^= estado << 5;
+            float ruido = (estado & 0x00FFFFFFu) / 8388607.5f - 1f;
+            float frequencia = Mathf.Lerp(118f, 32f, t);
+            faseGrave += 2f * Mathf.PI * frequencia / taxa;
+            float envelope = Mathf.Exp(-t * 4.2f);
+            float estalo = Mathf.Exp(-t * 28f);
+            float grave = Mathf.Sin(faseGrave) * 0.62f;
+            dados[i] = Mathf.Clamp((grave + ruido * 0.48f) * envelope + ruido * 0.25f * estalo, -1f, 1f) * 0.85f;
+        }
+
+        AudioClip clip = AudioClip.Create("Explosão do meteoro", total, 1, taxa, false);
+        clip.SetData(dados, 0);
+        return clip;
+    }
+
+    static AudioClip CriarSomExplosaoSolar()
+    {
+        const int taxa = 44100;
+        const float duracao = 2.1f;
+        int total = Mathf.CeilToInt(taxa * duracao);
+        float[] dados = new float[total];
+        uint estado = 0xC8013EA4u;
+        float faseGrave = 0f, faseMedia = 0f;
+
+        for (int i = 0; i < total; i++)
+        {
+            float t = i / (float)total;
+            estado ^= estado << 13;
+            estado ^= estado >> 17;
+            estado ^= estado << 5;
+            float ruido = (estado & 0x00FFFFFFu) / 8388607.5f - 1f;
+            float graveHz = Mathf.Lerp(92f, 27f, Mathf.SmoothStep(0f, 1f, t));
+            float medioHz = Mathf.Lerp(46f, 18f, t);
+            faseGrave += 2f * Mathf.PI * graveHz / taxa;
+            faseMedia += 2f * Mathf.PI * medioHz / taxa;
+
+            float ataque = Mathf.Exp(-t * 42f);
+            float corpo = Mathf.Exp(-t * 2.15f);
+            float subgrave = Mathf.Sin(faseGrave) * 0.50f + Mathf.Sin(faseMedia) * 0.25f;
+            float explosao = ruido * (0.26f * ataque + 0.34f * corpo);
+            float eco = Mathf.Sin(faseGrave * 0.5f) * 0.18f * Mathf.Exp(-t * 1.4f);
+            dados[i] = Mathf.Clamp((subgrave + explosao + eco) * 0.92f, -1f, 1f);
+        }
+
+        AudioClip clip = AudioClip.Create("Supernova do Sol", total, 1, taxa, false);
         clip.SetData(dados, 0);
         return clip;
     }

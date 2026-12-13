@@ -51,6 +51,8 @@ public sealed class ResultadoPartidaUI : MonoBehaviour
         recorde = NovoTexto("Recorde da partida", painel, 15, -48f, 26f);
         repetir = NovoBotao("JOGAR NOVAMENTE", -103f, EstiloUI.Ouro);
         menuInicial = NovoBotao("MENU INICIAL", -151f, EstiloUI.Ciano);
+        ConfigurarSonsMenu(repetir, false);
+        ConfigurarSonsMenu(menuInicial, true);
         repetir.onClick.AddListener(jogo.JogarNovamente);
         menuInicial.onClick.AddListener(jogo.VoltarAoMenu);
         repetir.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = menuInicial, selectOnDown = menuInicial };
@@ -113,6 +115,18 @@ public sealed class ResultadoPartidaUI : MonoBehaviour
         repetir.gameObject.SetActive(mostrar);
         menuInicial.gameObject.SetActive(mostrar);
         if (mostrar && EventSystem.current != null) repetir.Select();
+    }
+
+    void ConfigurarSonsMenu(Button botao, bool voltar)
+    {
+        var eventos = botao.gameObject.AddComponent<EventTrigger>();
+        var passar = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+        passar.callback.AddListener(_ => jogo.SomHoverMenu());
+        eventos.triggers.Add(passar);
+        var selecionar = new EventTrigger.Entry { eventID = EventTriggerType.Select };
+        selecionar.callback.AddListener(_ => jogo.SomHoverMenu());
+        eventos.triggers.Add(selecionar);
+        botao.onClick.AddListener(voltar ? jogo.SomVoltarMenu : jogo.SomConfirmarMenu);
     }
 
     Button NovoBotao(string rotulo, float y, Color cor)

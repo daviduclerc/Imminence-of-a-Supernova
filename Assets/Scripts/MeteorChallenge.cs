@@ -18,10 +18,10 @@ public sealed class MeteorChallenge : MonoBehaviour
     readonly List<MeteorImpact> meteoros = new List<MeteorImpact>();
     readonly List<int> faixasSorteaveis = new List<int>();
     readonly System.Random sorteio = new System.Random();
-    float proximoGatilho, fimDaFase, proximaOnda, proximoAlvoZ, ultimoImpacto;
+    float fimDaFase, proximaOnda, proximoAlvoZ, ultimoImpacto, ultimoSomImpacto;
     int faixaSegura;
     Bounds caixaAnterior;
-    bool pausado, houveImpacto;
+    bool pausado;
     CanvasGroup grupoAviso;
     RectTransform areaSegura, painel;
     Image progresso;
@@ -62,7 +62,6 @@ public sealed class MeteorChallenge : MonoBehaviour
         perfil.Add<ColorAdjustments>().colorFilter.Override(new Color(1f, 0.71f, 0.50f));
         filtroDaChuva.sharedProfile = perfil;
         caixaAnterior = jogador.Limites;
-        Agendar();
     }
 
     void Update()
@@ -70,6 +69,7 @@ public sealed class MeteorChallenge : MonoBehaviour
         if (jogo.Estado == EstadoJogo.Pausado)
         {
             if (!pausado) audioAlerta.Pause();
+            jogo.PararSomOndaMeteoro();
             pausado = true;
             return;
         }
@@ -79,7 +79,7 @@ public sealed class MeteorChallenge : MonoBehaviour
             caixaAnterior = jogador.Limites;
             pausado = false;
         }
-        if (!configuracao.ativado || jogo.Estado != EstadoJogo.Jogando || jogador.quantidadeFaixas < 2 || jogo.EmFendaQuasar)
+        if (!configuracao.ativado || jogo.Estado != EstadoJogo.Jogando || jogador.quantidadeFaixas < 2)
         {
             if (EmEvento) Encerrar();
             filtroDaChuva.weight = 0f;
@@ -87,13 +87,12 @@ public sealed class MeteorChallenge : MonoBehaviour
         }
 
         float agora = jogo.TempoDeJogo;
-        if (fase == Fase.Espera && ValorDoGatilho() >= proximoGatilho) IniciarAlerta(agora);
         if (fase == Fase.Alerta && agora >= fimDaFase)
         {
             fase = Fase.Chuva;
-            fimDaFase = agora + Mathf.Max(1f, configuracao.duracaoChuva);
             proximaOnda = agora;
             audioAlerta.Stop();
+            jogo.IniciarTrilhaMeteoros();
         }
         if (fase == Fase.Chuva) AtualizarChuva(agora);
 
@@ -103,37 +102,40 @@ public sealed class MeteorChallenge : MonoBehaviour
         AtualizarHud(agora);
     }
 
-    float ValorDoGatilho() => configuracao.gatilho == GatilhoDeMeteoros.Pontos ? jogo.Pontos : jogo.TempoDeJogo;
+    const double ChanceDeIniciarChuva = 0.70;
+    const float IntervaloEntreChuvas = 120f;
+    float proximaChuvaPermitidaEm;
 
-    void Agendar()
+    public void AlternarPorColeta()
     {
-        float minimo = Mathf.Max(1f, configuracao.intervaloAleatorio.x);
-        float maximo = Mathf.Max(minimo, configuracao.intervaloAleatorio.y);
-        float intervalo = configuracao.gatilho switch
+        if (!isActiveAndEnabled || !configuracao.ativado || jogador.quantidadeFaixas < 2) return;
+        if (EmEvento)
         {
-            GatilhoDeMeteoros.Tempo => configuracao.intervaloSegundos,
-            GatilhoDeMeteoros.Pontos => configuracao.intervaloPontos,
-            _ => Mathf.Lerp(minimo, maximo, (float)sorteio.NextDouble())
-        };
-        proximoGatilho = ValorDoGatilho() + Mathf.Max(1f, intervalo);
+            proximaChuvaPermitidaEm = jogo.TempoDeJogo + IntervaloEntreChuvas;
+            bool passouPelaChuva = fase == Fase.Chuva;
+            Encerrar();
+            if (passouPelaChuva) jogo.RegistrarRaidDeMeteoros();
+        }
+        else if (jogo.TempoDeJogo >= proximaChuvaPermitidaEm && sorteio.NextDouble() < ChanceDeIniciarChuva)
+            IniciarAlerta(jogo.TempoDeJogo);
     }
 
     void IniciarAlerta(float agora)
     {
         fase = Fase.Alerta;
-        houveImpacto = false;
         fimDaFase = agora + Mathf.Max(0.8f, configuracao.avisoGeral);
         faixaSegura = sorteio.Next(jogador.quantidadeFaixas);
         proximoAlvoZ = jogador.transform.position.z;
         ultimoImpacto = agora - 1f;
+        ultimoSomImpacto = agora - 1f;
         pista.EntrarNaChuvaDeMeteoros(faixaSegura);
-        audioAlerta.Play();
+        audioAlerta.volume = 0.28f * GameManager.VolumeEfeitos;
         CameraFollow.Tremer(0.30f, 0.12f);
     }
 
     void AtualizarChuva(float agora)
     {
-        if (agora < fimDaFase && agora >= proximaOnda)
+        if (agora >= proximaOnda)
         {
             CriarOnda(agora);
             proximaOnda = agora + Mathf.Max(1f, configuracao.intervaloOndas);
@@ -149,15 +151,19 @@ public sealed class MeteorChallenge : MonoBehaviour
                 if (meteoro != null) Destroy(meteoro.gameObject);
                 continue;
             }
-            houveImpacto |= impacto;
-            if (impacto && agora - ultimoImpacto > 0.22f)
+            if (impacto)
             {
                 float distancia = Mathf.Abs(meteoro.Alvo.z - jogador.transform.position.z);
                 if (distancia < 38f)
                 {
-                    jogo.SomDeImpacto();
-                    CameraFollow.Tremer(0.18f, Mathf.Lerp(0.18f, 0.055f, distancia / 38f));
-                    ultimoImpacto = agora;
+                    if (agora - ultimoImpacto > 0.22f)
+                        CameraFollow.Tremer(0.18f, Mathf.Lerp(0.18f, 0.055f, distancia / 38f));
+                }
+                ultimoImpacto = agora;
+                if (agora - ultimoSomImpacto > 0.9f)
+                {
+                    jogo.SomImpactoMeteoro();
+                    ultimoSomImpacto = agora;
                 }
             }
             if (acertou && AplicarDano()) break;
@@ -167,13 +173,7 @@ public sealed class MeteorChallenge : MonoBehaviour
             Encerrar();
             return;
         }
-        if (agora < fimDaFase || meteoros.Count != 0) return;
 
-        Encerrar();
-        if (!houveImpacto) return;
-        jogo.RegistrarRaidDeMeteoros();
-        if (jogo.Estado == EstadoJogo.Jogando)
-            GameplayHud.Avisar("RAID SUPERADA", $"{jogo.RaidsSuperadas} {(jogo.RaidsSuperadas == 1 ? "raid superada" : "raids superadas")}", EstiloUI.Ciano);
     }
 
     bool AplicarDano()
@@ -210,6 +210,12 @@ public sealed class MeteorChallenge : MonoBehaviour
                 agora, agora + atraso, Mathf.Max(0.1f, configuracao.duracaoBrasa), raio);
             meteoros.Add(meteoro);
         }
+        jogo.SomOndaMeteoro();
+    }
+
+    public void DefinirVolumeEfeitos(float valor)
+    {
+        if (audioAlerta != null) audioAlerta.volume = 0.28f * Mathf.Clamp01(valor);
     }
 
     void Encerrar()
@@ -221,7 +227,11 @@ public sealed class MeteorChallenge : MonoBehaviour
         if (audioAlerta != null) audioAlerta.Stop();
         if (grupoAviso != null) grupoAviso.alpha = 0f;
         if (pista != null) pista.SairDaChuvaDeMeteoros();
-        if (jogo != null && configuracao != null) Agendar();
+        if (jogo != null)
+        {
+            jogo.PararSomOndaMeteoro();
+            jogo.FinalizarTrilhaMeteoros();
+        }
     }
 
     void CriarHud()
@@ -280,8 +290,10 @@ public sealed class MeteorChallenge : MonoBehaviour
         painel.localScale = Vector3.one * Mathf.Lerp(1f, 1.025f, alerta ? pulso : 0f);
         titulo.text = alerta ? "ALERTA: CHUVA DE METEOROS!" : "RAID DE METEOROS";
         titulo.color = progresso.color = configuracao.corAviso;
-        orientacao.text = alerta ? "Prepare-se para desviar dos alvos no piso" : "Desvie dos alvos marcados";
-        float total = alerta ? Mathf.Max(0.8f, configuracao.avisoGeral) : Mathf.Max(1f, configuracao.duracaoChuva);
+        orientacao.text = alerta ? "Prepare-se para desviar dos alvos no piso" : "Colete outro power-up para sair";
+        progresso.gameObject.SetActive(alerta);
+        if (!alerta) return;
+        float total = Mathf.Max(0.8f, configuracao.avisoGeral);
         progresso.rectTransform.anchorMax = new Vector2(Mathf.Clamp01((fimDaFase - agora) / total), 0.04f);
     }
 
@@ -300,7 +312,7 @@ public sealed class MeteorChallenge : MonoBehaviour
         audioAlerta = gameObject.AddComponent<AudioSource>();
         audioAlerta.playOnAwake = false;
         audioAlerta.loop = true;
-        audioAlerta.volume = 0.28f;
+        audioAlerta.volume = 0.28f * GameManager.VolumeEfeitos;
         const int frequencia = 16000;
         var amostras = new float[frequencia];
         float fase = 0f;

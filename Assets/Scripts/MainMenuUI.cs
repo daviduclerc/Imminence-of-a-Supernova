@@ -18,7 +18,7 @@ public sealed class MainMenuUI : MonoBehaviour
     GameManager jogo;
     Canvas canvas;
     RectTransform raiz, segura, quadro, arte, principal, modal, sombraModal, cartao;
-    Text rodape, versao, tituloModal, tituloCompacto, volumeTexto, conteudo;
+    Text rodape, versao, tituloModal, tituloCompacto, volumeTexto, volumeMusicaTexto, conteudo;
     RectTransform painelHistorico;
     NeonMenuGraphic molduraModal;
     Text recordeHistorico;
@@ -26,6 +26,7 @@ public sealed class MainMenuUI : MonoBehaviour
     Button[] botoes = new Button[4];
     Button voltar, comecar;
     Slider volume;
+    Slider volumeMusica;
     Toggle telaCheia;
     Font fonte;
     bool visivelAnterior;
@@ -40,6 +41,7 @@ public sealed class MainMenuUI : MonoBehaviour
     CanvasGroup grupoPrincipal;
     Material materialDisco, materialSol, materialClarao, materialRastro;
     bool emIntroducao;
+    bool trilhaDePartidaIniciada;
     float inicioDaIntroducao, inicioDoMenu;
     CameraFollow cameraDaPista;
     GameplayHud hud;
@@ -134,9 +136,17 @@ public sealed class MainMenuUI : MonoBehaviour
         volumeTexto = Texto("", cartao, 19, Color.white);
         volume = CriarSlider(cartao);
         volume.SetValueWithoutNotify(Mathf.Clamp01(PlayerPrefs.GetFloat("VolumeEfeitos", 1f)));
-        AudioListener.volume = volume.value;
+        AudioListener.volume = 1f;
+        jogo.DefinirVolumeEfeitos(volume.value);
         volume.onValueChanged.AddListener(AplicarVolume);
         volumeTexto.text = "VOLUME DOS EFEITOS  " + Mathf.RoundToInt(volume.value * 100) + "%";
+
+        volumeMusicaTexto = Texto("", cartao, 19, Color.white);
+        volumeMusica = CriarSlider(cartao, "Volume da música");
+        volumeMusica.SetValueWithoutNotify(Mathf.Clamp01(PlayerPrefs.GetFloat("VolumeMusica", 0.8f)));
+        jogo.DefinirVolumeMusica(volumeMusica.value);
+        volumeMusica.onValueChanged.AddListener(AplicarVolumeMusica);
+        volumeMusicaTexto.text = "VOLUME DA MÚSICA  " + Mathf.RoundToInt(volumeMusica.value * 100) + "%";
         telaCheia = CriarToggle(cartao);
         bool fullscreen = PlayerPrefs.GetInt("TelaCheia", Screen.fullScreen ? 1 : 0) == 1;
         telaCheia.SetIsOnWithoutNotify(fullscreen);
@@ -250,6 +260,11 @@ public sealed class MainMenuUI : MonoBehaviour
         else claridade.color = Color.clear;
         if (mostrarPista) AnimarDescidaNaPista(tempo);
         if (hud != null) hud.Apresentar(Suave(ChegadaNaPista - 0.1f, FimDaIntroducao, tempo));
+        if (tempo >= ChegadaNaPista && !trilhaDePartidaIniciada)
+        {
+            trilhaDePartidaIniciada = true;
+            jogo.IniciarTrilhaPrincipal();
+        }
         if (tempo < FimDaIntroducao) return;
 
         jogo.IniciarPartida();
@@ -473,11 +488,13 @@ public sealed class MainMenuUI : MonoBehaviour
         cartao.sizeDelta = new Vector2(600, historico ? 455 : retrato ? 650 : 570);
         cartao.anchoredPosition = historico ? Vector2.up * 24f : Vector2.zero;
         Top(tituloModal.rectTransform, 18, 44, 540);
-        Top(volumeTexto.rectTransform, 85, 28, 500);
-        Top((RectTransform)volume.transform, 124, 28, 440);
-        Top((RectTransform)telaCheia.transform, 174, 36, 500);
-        Top(conteudo.rectTransform, pagina == "creditos" ? 100 : 235,
-            pagina == "creditos" ? 340 : retrato ? 285 : 250, 500);
+        Top(volumeTexto.rectTransform, 143, 26, 500);
+        Top((RectTransform)volume.transform, 177, 28, 440);
+        Top(volumeMusicaTexto.rectTransform, 72, 26, 500);
+        Top((RectTransform)volumeMusica.transform, 106, 28, 440);
+        Top((RectTransform)telaCheia.transform, 220, 36, 500);
+        Top(conteudo.rectTransform, pagina == "creditos" ? 100 : 267,
+            pagina == "creditos" ? 340 : retrato ? 285 : 190, 500);
         Pos((RectTransform)voltar.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0),
             new Vector2(historico ? -127f : 0f, 25), new Vector2(240, 42));
         Pos((RectTransform)comecar.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0),
@@ -507,6 +524,8 @@ public sealed class MainMenuUI : MonoBehaviour
         Abrir("historico", "HISTÓRICO DE PARTIDAS");
         volume.gameObject.SetActive(false);
         volumeTexto.gameObject.SetActive(false);
+        volumeMusica.gameObject.SetActive(false);
+        volumeMusicaTexto.gameObject.SetActive(false);
         telaCheia.gameObject.SetActive(false);
         AtualizarHistorico();
         AtualizarLayout();
@@ -516,6 +535,8 @@ public sealed class MainMenuUI : MonoBehaviour
     void ComecarPartida()
     {
         if (jogo.Estado != EstadoJogo.Menu || emIntroducao || pagina != "historico") return;
+        trilhaDePartidaIniciada = false;
+        jogo.TocarIntroducaoPartida();
         FecharJanela();
         emIntroducao = true;
         inicioDaIntroducao = Time.unscaledTime;
@@ -529,11 +550,13 @@ public sealed class MainMenuUI : MonoBehaviour
         Abrir("opcoes", "OPÇÕES");
         volume.gameObject.SetActive(true);
         volumeTexto.gameObject.SetActive(true);
+        volumeMusica.gameObject.SetActive(true);
+        volumeMusicaTexto.gameObject.SetActive(true);
         telaCheia.gameObject.SetActive(true);
         conteudo.text = (Application.isEditor ? "Tela cheia funciona no jogo exportado.\n\n" : "") +
             "CONTROLES\nA / D ou setas: mover\nW ou Espaço: pular\nS ou seta para baixo: agachar\nE / Q: mudar a cor do Sol\nEsc / P: pausar\n\nColete moedas da sua cor para recuperar estabilidade.";
         AtualizarLayout();
-        volume.Select();
+        volumeMusica.Select();
     }
 
     public void AbrirCreditos()
@@ -541,6 +564,8 @@ public sealed class MainMenuUI : MonoBehaviour
         Abrir("creditos", "CRÉDITOS");
         volume.gameObject.SetActive(false);
         volumeTexto.gameObject.SetActive(false);
+        volumeMusica.gameObject.SetActive(false);
+        volumeMusicaTexto.gameObject.SetActive(false);
         telaCheia.gameObject.SetActive(false);
         conteudo.text = "IMMINENCE OF A SUPERNOVA\n\nDesenvolvimento: criador do projeto.\n\nMotor do jogo: Unity.\nArte do menu: referência do projeto.\n\nObrigado por jogar!";
         AtualizarLayout();
@@ -649,9 +674,14 @@ public sealed class MainMenuUI : MonoBehaviour
 
     void AplicarVolume(float valor)
     {
-        AudioListener.volume = Mathf.Clamp01(valor);
-        PlayerPrefs.SetFloat("VolumeEfeitos", AudioListener.volume);
-        volumeTexto.text = "VOLUME DOS EFEITOS  " + Mathf.RoundToInt(valor * 100) + "%";
+        jogo.DefinirVolumeEfeitos(valor);
+        volumeTexto.text = "VOLUME DOS EFEITOS  " + Mathf.RoundToInt(Mathf.Clamp01(valor) * 100) + "%";
+    }
+
+    void AplicarVolumeMusica(float valor)
+    {
+        jogo.DefinirVolumeMusica(valor);
+        volumeMusicaTexto.text = "VOLUME DA MÚSICA  " + Mathf.RoundToInt(Mathf.Clamp01(valor) * 100) + "%";
     }
 
     void Sair()
@@ -675,12 +705,25 @@ public sealed class MainMenuUI : MonoBehaviour
             pressedColor = Color.white, selectedColor = cor, disabledColor = Color.gray, colorMultiplier = 1f, fadeDuration = 0.12f };
         Text label = MenuButtonLabel.Criar(rect, nome, 23, Color.white);
         AdicionarSombra(label);
+        ConfigurarSonsMenu(b, nome == "VOLTAR" ? 1 : 2);
+    void ConfigurarSonsMenu(Button botao, int tipo)
+    {
+        var eventos = botao.gameObject.AddComponent<EventTrigger>();
+        var passar = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+        passar.callback.AddListener(_ => jogo.SomHoverMenu());
+        eventos.triggers.Add(passar);
+        var selecionar = new EventTrigger.Entry { eventID = EventTriggerType.Select };
+        selecionar.callback.AddListener(_ => jogo.SomHoverMenu());
+        eventos.triggers.Add(selecionar);
+        botao.onClick.AddListener(tipo == 1 ? jogo.SomVoltarMenu : jogo.SomConfirmarMenu);
+    }
+
         return b;
     }
 
-    Slider CriarSlider(Transform pai)
+    Slider CriarSlider(Transform pai, string nome = "Volume")
     {
-        var rect = Rect("Volume", pai);
+        var rect = Rect(nome, pai);
         var slider = rect.gameObject.AddComponent<Slider>();
         Image bg = Image("Trilho", rect, new Color(0.04f, 0.09f, 0.15f));
         Stretch(bg.rectTransform);
