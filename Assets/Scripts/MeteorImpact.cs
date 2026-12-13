@@ -17,6 +17,7 @@ public sealed class MeteorImpact : MonoBehaviour
     TrailRenderer rastro;
     ParticleSystem faiscas, fumaca, impacto;
     public Vector3 Alvo { get; private set; }
+    public bool EstaCaindo => !emSolo;
 
     public static MeteorImpact Criar(Transform pai, GameObject visual, Vector3 alvo, Vector3 origem,
         float inicio, float chegada, float tempoBrasa, float raio)

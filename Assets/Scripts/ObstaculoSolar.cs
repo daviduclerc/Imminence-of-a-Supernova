@@ -28,6 +28,7 @@ public sealed class ObstaculoSolar : MonoBehaviour
     float pulsoAte;
     bool passagemLimpa;
     public bool SomDeTravessia { get; private set; }
+    public bool BloqueiaPassagem { get; private set; }
     public Bounds Limites => new Bounds(transform.position + envelope.center, envelope.size);
 
     public static ObstaculoSolar Criar(Transform pai, Vector3 posicao, float larguraFaixa, bool piramide, bool singelo, bool estiloPreto = false)
@@ -37,6 +38,7 @@ public sealed class ObstaculoSolar : MonoBehaviour
         raiz.transform.localPosition = posicao;
         var obstaculo = raiz.AddComponent<ObstaculoSolar>();
         obstaculo.modoPreto = estiloPreto;
+        obstaculo.BloqueiaPassagem = estiloPreto;
         obstaculo.cor = estiloPreto ? GrafiteEscuro : (piramide ? Laranja : Vermelho);
         obstaculo.SomDeTravessia = singelo;
         if (piramide) obstaculo.MontarPiramide(larguraFaixa * 0.85f);
@@ -56,6 +58,7 @@ public sealed class ObstaculoSolar : MonoBehaviour
         raiz.transform.localPosition = posicaoInicio + Vector3.forward * (comprimento * 0.5f);
         var obstaculo = raiz.AddComponent<ObstaculoSolar>();
         obstaculo.modoPreto = estiloPreto;
+        obstaculo.BloqueiaPassagem = true;
         obstaculo.cor = estiloPreto ? GrafiteEscuro : Laranja;
         obstaculo.SomDeTravessia = true;
         obstaculo.MontarCaixasContinuas(larguraFaixa * 0.84f, comprimento);
@@ -72,6 +75,7 @@ public sealed class ObstaculoSolar : MonoBehaviour
         raiz.transform.localPosition = posicao;
         var obstaculo = raiz.AddComponent<ObstaculoSolar>();
         obstaculo.modoPreto = estiloPreto;
+        obstaculo.BloqueiaPassagem = true;
         obstaculo.cor = estiloPreto ? GrafiteEscuro : Laranja;
         obstaculo.SomDeTravessia = true;
         float largura = larguraFaixa * 0.84f;
@@ -81,7 +85,9 @@ public sealed class ObstaculoSolar : MonoBehaviour
         Material matMoldura = Visual.MatMetal(MolduraAco, 0.72f);
         Material matAmbar = Visual.Mat(AmbarAlerta, true);
         obstaculo.MontarModuloCaixa(0f, largura, altura, profundidade, true, matCorpo, matMoldura, matAmbar);
-        obstaculo.AdicionarVolume(altura * 0.5f, new Vector3(largura - 0.06f, altura, profundidade - 0.04f));
+        // A hitbox acompanha a altura real: o Sol ainda pode saltar por cima.
+        obstaculo.AdicionarVolume(altura * 0.5f,
+            new Vector3(largura + 0.08f, altura, profundidade + 0.08f));
         obstaculo.CriarFaiscas(altura * 0.65f);
         obstaculo.propriedades = new MaterialPropertyBlock();
         return obstaculo;
@@ -215,7 +221,9 @@ public sealed class ObstaculoSolar : MonoBehaviour
                 .GetComponent<Renderer>().sharedMaterial = matAmbar;
         }
 
-        AdicionarVolume(altura * 0.5f, new Vector3(largura - 0.06f, altura, comprimento - 0.04f));
+        // A hitbox acompanha a altura dos painéis e cobre as emendas das caixas.
+        AdicionarVolume(altura * 0.5f,
+            new Vector3(largura + 0.08f, altura, comprimento));
     }
 
     void MontarModuloCaixa(float zLocal, float largura, float altura, float profundidade, bool frenteCompleta,

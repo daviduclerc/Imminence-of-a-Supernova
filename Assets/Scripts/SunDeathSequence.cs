@@ -261,7 +261,7 @@ public sealed class SunDeathSequence : MonoBehaviour
         luzSolar.enabled = false;
         Shader.SetGlobalFloat(PulsoPista, 1f);
         SolarDeathExplosion.Criar(centro, corDoSol, tamanhoSupernova);
-        GameManager.Instancia?.SomDeImpacto();
+        GameManager.Instancia?.SomMorteSolar();
         if (cameraDaPista != null) cameraDaPista.AplicarTremor(0.58f, forcaDoImpacto);
     }
 

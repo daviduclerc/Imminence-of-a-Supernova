@@ -220,10 +220,11 @@ public class FloorGenerator : MonoBehaviour
                 // Mureta orbital blindada e limpa (sem postes), com friso superior azul-gelo e base âmbar.
                 GameObject guarda = Visual.Forma(PrimitiveType.Cube, "BarricadaOrbital", raiz,
                     new Vector3(bordaX, 0.44f, comprimentoPedaco / 2f),
-                    new Vector3(0.20f, 0.88f, comprimentoPedaco), placaBarricada, false, raio: 0.03f);
+                    new Vector3(0.20f, 0.88f, comprimentoPedaco), placaBarricada, false, comColisor: true, raio: 0.03f);
                 guarda.GetComponent<Renderer>().sharedMaterial = matPlaca;
                 guarda.GetComponent<MeshFilter>().sharedMesh = CurvaturaDaMalha.CuboSubdividido(40);
                 guarda.transform.localScale = new Vector3(0.16f, 0.72f, comprimentoPedaco);
+                guarda.GetComponent<BoxCollider>().size = Vector3.one;
 
                 Visual.Forma(PrimitiveType.Cube, "BaseBarricada", raiz,
                     new Vector3(bordaX - lado * 0.04f, 0.10f, comprimentoPedaco / 2f),
@@ -261,10 +262,11 @@ public class FloorGenerator : MonoBehaviour
             {
                 GameObject guarda = Visual.Forma(PrimitiveType.Cube, "BarricadaOrbital", raiz,
                     new Vector3(bordaX, 0.48f, comprimentoPedaco / 2f),
-                    new Vector3(0.22f, 0.96f, comprimentoPedaco), placaBarricada, false, raio: 0.035f);
+                    new Vector3(0.22f, 0.96f, comprimentoPedaco), placaBarricada, false, comColisor: true, raio: 0.035f);
                 guarda.GetComponent<Renderer>().sharedMaterial = Visual.MatMetal(placaBarricada, 0.82f);
                 guarda.GetComponent<MeshFilter>().sharedMesh = CurvaturaDaMalha.CuboSubdividido(40);
                 guarda.transform.localScale = new Vector3(0.12f, 0.58f, comprimentoPedaco);
+                guarda.GetComponent<BoxCollider>().size = Vector3.one;
 
                 Visual.Forma(PrimitiveType.Cube, "CorrimaoDaBarricada", raiz,
                     new Vector3(bordaX, 0.99f, comprimentoPedaco / 2f),

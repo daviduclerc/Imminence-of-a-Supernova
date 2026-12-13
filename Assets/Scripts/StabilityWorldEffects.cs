@@ -16,16 +16,10 @@ public sealed class StabilityWorldEffects : MonoBehaviour
     ColorAdjustments ajustesCor;
     Vignette vinheta;
     ChromaticAberration aberracao;
-    Transform gigante;
-    Renderer renderGigante;
-    Material materialGigante;
     Renderer[] renderNebulosa;
     Material[] materiaisNebulosa;
     Texture2D[] texturasNebulosa;
     float proximoPulso;
-    float proximoMeteoroZ;
-    bool faseMeteoros;
-    bool colapsoFinal;
     // Vinheta sempre presente, bem suave, para guiar o olhar ao centro da pista.
     const float VinhetaBase = 0.24f;
 
@@ -40,9 +34,7 @@ public sealed class StabilityWorldEffects : MonoBehaviour
         }
         luzAmbienteOriginal = RenderSettings.ambientLight;
         ConfigurarPosProcessamento();
-        CriarGiganteVermelha();
         CriarNebulosaFinal();
-        proximoMeteoroZ = jogador != null ? jogador.transform.position.z + 32f : 32f;
     }
 
     void ConfigurarPosProcessamento()
@@ -69,29 +61,6 @@ public sealed class StabilityWorldEffects : MonoBehaviour
         aberracao.intensity.overrideState = true;
     }
 
-    void CriarGiganteVermelha()
-    {
-        GameObject objeto = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        objeto.name = "GiganteVermelhaNoHorizonte";
-        Collider colisor = objeto.GetComponent<Collider>();
-        if (colisor != null) Destroy(colisor);
-        gigante = objeto.transform;
-        Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
-        if (shader == null) shader = Shader.Find("Unlit/Color");
-        materialGigante = new Material(shader);
-        materialGigante.color = new Color(1f, 0.22f, 0.035f);
-        if (materialGigante.HasProperty("_BaseColor"))
-            materialGigante.SetColor("_BaseColor", new Color(1f, 0.22f, 0.035f));
-        if (materialGigante.HasProperty("_EmissionColor"))
-        {
-            materialGigante.EnableKeyword("_EMISSION");
-            materialGigante.SetColor("_EmissionColor", new Color(1f, 0.15f, 0.025f) * 2.2f);
-        }
-        renderGigante = objeto.GetComponent<Renderer>();
-        renderGigante.sharedMaterial = materialGigante;
-        gigante.gameObject.SetActive(false);
-    }
-
     void LateUpdate()
     {
         GameManager jogo = GameManager.Instancia;
@@ -99,15 +68,12 @@ public sealed class StabilityWorldEffects : MonoBehaviour
         float estabilidade = jogo.Estabilidade;
         float vida = jogador != null ? jogador.Vida : PlayerController.VidaMaxima;
         float perigo = Mathf.Min(estabilidade, vida);
-        bool giganteAtiva = perigo <= 60f && perigo > 0f;
-        float faseGigante = Mathf.InverseLerp(60f, 30f, perigo);
+        float faseCritica = Mathf.InverseLerp(60f, 30f, perigo);
         float fasePulso = Mathf.InverseLerp(30f, 0f, perigo);
 
         if (jogo.Estado == EstadoJogo.FimDeJogo)
         {
             float colapso = jogo.EscurecimentoFinal;
-            colapsoFinal = colapso >= 0.65f;
-            AtualizarGigante(false, 0f, 0f, 0f);
             AtualizarNebulosa(colapso);
             return;
         }
@@ -121,7 +87,7 @@ public sealed class StabilityWorldEffects : MonoBehaviour
         if (ceu != null)
         {
             // Só o céu distante esquenta; ele fica atrás de tudo e não confunde as cores.
-            float calor = giganteAtiva ? Mathf.Lerp(0f, 0.22f, faseGigante) : 0f;
+            float calor = perigo <= 60f ? Mathf.Lerp(0f, 0.22f, faseCritica) : 0f;
             if (perigo <= 30f) calor = Mathf.Lerp(0.22f, 0.34f, fasePulso);
             ceu.SetColor("_Tint", Color.Lerp(corCeuOriginal, new Color(1f, 0.48f, 0.26f), calor));
             ceu.SetFloat("_Exposure", exposicaoOriginal * (1f - 0.28f * fasePulso));
@@ -139,19 +105,16 @@ public sealed class StabilityWorldEffects : MonoBehaviour
         {
             // As bordas da tela são o alarme: fecham aos poucos e pulsam no batimento.
             // Cor quase preta (vinho bem escuro) para escurecer sem tingir a pista.
-            vinheta.intensity.value = VinhetaBase + 0.08f * faseGigante + 0.16f * fasePulso + 0.14f * batida;
+            vinheta.intensity.value = VinhetaBase + 0.08f * faseCritica + 0.16f * fasePulso + 0.14f * batida;
             vinheta.color.value = Color.Lerp(Color.black, new Color(0.16f, 0.0f, 0.015f),
-                Mathf.Clamp01(faseGigante * 0.5f + fasePulso * 0.5f + batida * 0.5f));
+                Mathf.Clamp01(faseCritica * 0.5f + fasePulso * 0.5f + batida * 0.5f));
         }
         // A aberração cromática separava as cores das moedas; fica desligada na partida.
         if (aberracao != null) aberracao.intensity.value = 0f;
 
         // A luz ambiente esquenta pouco: só o metal da pista sente, as moedas e portais brilham sozinhos.
         RenderSettings.ambientLight = Color.Lerp(luzAmbienteOriginal,
-            new Color(0.30f, 0.10f, 0.06f), Mathf.Clamp01(faseGigante * 0.20f + fasePulso * 0.25f));
-        AtualizarGigante(giganteAtiva, faseGigante, fasePulso, pulsoVisual);
-        AtualizarMeteoros(jogo, perigo);
-
+            new Color(0.30f, 0.10f, 0.06f), Mathf.Clamp01(faseCritica * 0.20f + fasePulso * 0.25f));
         if (estabilidade <= 50f && estabilidade > 0f && jogo.Estado == EstadoJogo.Jogando && Time.unscaledTime >= proximoPulso)
         {
             float gravidadeDaFase = Mathf.InverseLerp(50f, 0f, estabilidade);
@@ -160,59 +123,6 @@ public sealed class StabilityWorldEffects : MonoBehaviour
             CameraFollow.Tremer(duracaoTremor, forcaTremor);
             if (perigo <= 30f) jogo.PulsoTermico();
             proximoPulso = Time.unscaledTime + Mathf.Lerp(1.1f, 0.38f, gravidadeDaFase);
-        }
-    }
-
-    void AtualizarGigante(bool ativa, float faseGigante, float fasePulso, float pulso)
-    {
-        if (gigante == null || cameraJogo == null) return;
-        bool visivel = ativa || colapsoFinal;
-        if (gigante.gameObject.activeSelf != visivel) gigante.gameObject.SetActive(visivel);
-        if (!visivel) return;
-
-        gigante.position = cameraJogo.transform.TransformPoint(new Vector3(0f, 11f, 105f));
-        gigante.rotation = Quaternion.identity;
-        if (colapsoFinal)
-        {
-            gigante.localScale = Vector3.one * 1.5f;
-            materialGigante.color = new Color(1f, 0.92f, 0.82f);
-            if (materialGigante.HasProperty("_BaseColor")) materialGigante.SetColor("_BaseColor", materialGigante.color);
-            if (materialGigante.HasProperty("_EmissionColor")) materialGigante.SetColor("_EmissionColor", materialGigante.color * 2.5f);
-            return;
-        }
-
-        float diametro = Mathf.Lerp(2.5f, 27f, faseGigante);
-        if (fasePulso > 0f) diametro *= 1f + pulso * 0.06f;
-        gigante.localScale = Vector3.one * diametro;
-        Color cor = Color.Lerp(new Color(1f, 0.31f, 0.055f), new Color(0.72f, 0.012f, 0.035f), fasePulso);
-        // Mais escura: é cenário ao fundo e não pode competir com as moedas vermelhas.
-        cor *= 0.55f + pulso * 0.12f;
-        materialGigante.color = cor;
-        if (materialGigante.HasProperty("_BaseColor")) materialGigante.SetColor("_BaseColor", cor);
-        if (materialGigante.HasProperty("_EmissionColor")) materialGigante.SetColor("_EmissionColor", cor * 2.2f);
-    }
-
-    void AtualizarMeteoros(GameManager jogo, float estabilidade)
-    {
-        bool ativa = !jogo.EmFendaQuasar && estabilidade <= 60f && estabilidade > 30f && jogo.Estado == EstadoJogo.Jogando;
-        if (!ativa)
-        {
-            faseMeteoros = false;
-            if (jogador != null) proximoMeteoroZ = jogador.transform.position.z + 32f;
-            return;
-        }
-        if (!faseMeteoros)
-        {
-            faseMeteoros = true;
-            proximoMeteoroZ = jogador.transform.position.z + 34f;
-        }
-        if (jogador == null || obstaculos == null) return;
-        float limite = jogador.transform.position.z + 115f;
-        while (proximoMeteoroZ <= limite)
-        {
-            if (proximoMeteoroZ > jogador.transform.position.z + 20f)
-                obstaculos.CriarMeteoro(proximoMeteoroZ);
-            proximoMeteoroZ += Random.Range(38f, 52f);
         }
     }
 
@@ -298,7 +208,6 @@ public sealed class StabilityWorldEffects : MonoBehaviour
 
     void OnDestroy()
     {
-        if (materialGigante != null) Destroy(materialGigante);
         if (materiaisNebulosa != null)
             for (int i = 0; i < materiaisNebulosa.Length; i++) if (materiaisNebulosa[i] != null) Destroy(materiaisNebulosa[i]);
         if (texturasNebulosa != null)

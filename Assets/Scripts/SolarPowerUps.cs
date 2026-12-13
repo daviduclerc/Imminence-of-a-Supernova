@@ -130,15 +130,18 @@ public sealed class SolarPowerUps : MonoBehaviour
             nucleo.GetComponent<Renderer>().sharedMaterial = Visual.Mat(magenta, true);
             return t.gameObject;
         }
-        Anel(t,c,Quaternion.identity,0.51f,0.055f,6);
+        Visual.Forma(PrimitiveType.Sphere, "Esfera", t, Vector3.zero,
+            Vector3.one * 0.94f, c * 0.42f);
+        var simbolo = Raiz("Símbolo", t);
+        simbolo.localPosition = Vector3.back * 0.48f;
         // Símbolos geométricos 3D, sem depender de fontes ou texturas externas.
-        if(p==PoderSolar.Escudo) Linha(t,c,new[]{new Vector3(-.29f,.23f,0),new Vector3(0,.32f,0),new Vector3(.29f,.23f,0),new Vector3(.24f,-.12f,0),new Vector3(0,-.34f,0),new Vector3(-.24f,-.12f,0)},.075f,true);
+        if(p==PoderSolar.Escudo) Linha(simbolo,c,new[]{new Vector3(-.29f,.23f,0),new Vector3(0,.32f,0),new Vector3(.29f,.23f,0),new Vector3(.24f,-.12f,0),new Vector3(0,-.34f,0),new Vector3(-.24f,-.12f,0)},.075f,true);
         else if(p==PoderSolar.Dobro) {
-            Linha(t,c,new[]{new Vector3(-.33f,.2f,0),new Vector3(-.13f,.2f,0),new Vector3(-.1f,.06f,0),new Vector3(-.33f,-.2f,0),new Vector3(-.1f,-.2f,0)},.065f);
-            Linha(t,c,new[]{new Vector3(.02f,.2f,0),new Vector3(.32f,-.2f,0)},.065f); Linha(t,c,new[]{new Vector3(.32f,.2f,0),new Vector3(.02f,-.2f,0)},.065f);
+            Linha(simbolo,c,new[]{new Vector3(-.33f,.2f,0),new Vector3(-.13f,.2f,0),new Vector3(-.1f,.06f,0),new Vector3(-.33f,-.2f,0),new Vector3(-.1f,-.2f,0)},.065f);
+            Linha(simbolo,c,new[]{new Vector3(.02f,.2f,0),new Vector3(.32f,-.2f,0)},.065f); Linha(simbolo,c,new[]{new Vector3(.32f,.2f,0),new Vector3(.02f,-.2f,0)},.065f);
         } else {
-            var a=new Vector3[19]; a[0]=new Vector3(-.25f,.26f,0); a[18]=new Vector3(.25f,.26f,0); for(int i=0;i<17;i++){float q=Mathf.PI+i*Mathf.PI/16; a[i+1]=new Vector3(.25f*Mathf.Cos(q),.25f*Mathf.Sin(q),0);} Linha(t,c,a,.11f);
-            Linha(t,Color.white,new[]{new Vector3(-.25f,.14f,0),a[0]},.12f); Linha(t,Color.white,new[]{new Vector3(.25f,.14f,0),a[18]},.12f);
+            var a=new Vector3[19]; a[0]=new Vector3(-.25f,.26f,0); a[18]=new Vector3(.25f,.26f,0); for(int i=0;i<17;i++){float q=Mathf.PI+i*Mathf.PI/16; a[i+1]=new Vector3(.25f*Mathf.Cos(q),.25f*Mathf.Sin(q),0);} Linha(simbolo,c,a,.11f);
+            Linha(simbolo,Color.white,new[]{new Vector3(-.25f,.14f,0),a[0]},.12f); Linha(simbolo,Color.white,new[]{new Vector3(.25f,.14f,0),a[18]},.12f);
         }
         return t.gameObject;
     }

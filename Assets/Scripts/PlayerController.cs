@@ -153,8 +153,10 @@ public class PlayerController : MonoBehaviour
     bool preparandoPulo;
     Vector3 posicaoAnterior;
     float invencivelAte;
+    int batidasNaLateral;
 
     Renderer visual;
+    BoxCollider colisorCaixa;
     Transform visualSolarRaiz;
     Transform deformacaoSolar;
     Vector3 escalaSolarOriginal;
@@ -202,11 +204,16 @@ public class PlayerController : MonoBehaviour
 
         FaixaAtual = quantidadeFaixas / 2;
         Vida = VidaMaxima;
+        batidasNaLateral = 0;
         Vector3 p = transform.position;
         p.x = PosicaoXDaFaixa(FaixaAtual);
         p.y = 0.5f;
         transform.position = p;
         posicaoAnterior = p;
+        colisorCaixa = GetComponent<BoxCollider>();
+        if (colisorCaixa == null) colisorCaixa = gameObject.AddComponent<BoxCollider>();
+        colisorCaixa.isTrigger = true;
+        AtualizarCaixaDeColisao();
 
         if (visualSolar && GetComponent<SolarMotionFlames>() == null)
             gameObject.AddComponent<SolarMotionFlames>();
@@ -236,6 +243,12 @@ public class PlayerController : MonoBehaviour
         float alvoX = PosicaoXDaFaixa(FaixaAtual) + direcaoArrasto * arrasto * 0.35f;
         p.x = Mathf.SmoothDamp(p.x, alvoX, ref velocidadeLateralSuavizada,
             0.08f, velocidadeTroca * 2.5f, Time.deltaTime);
+        // A cerca é sólida mesmo durante o pulo: o movimento horizontal é limitado
+        // pela caixa do jogador, pois este personagem usa movimento lógico, sem Rigidbody.
+        float limiteLateral = PosicaoXDaFaixa(quantidadeFaixas - 1) + 0.48f;
+        float xLimitado = Mathf.Clamp(p.x, -limiteLateral, limiteLateral);
+        if (!Mathf.Approximately(xLimitado, p.x)) velocidadeLateralSuavizada = 0f;
+        p.x = xLimitado;
         if (Mathf.Abs(p.x - alvoX) < 0.001f)
         {
             p.x = alvoX;
@@ -400,6 +413,7 @@ public class PlayerController : MonoBehaviour
         }
         transform.position = p;
         posicaoAnterior = p;
+        AtualizarCaixaDeColisao();
 
         // Pisca-pisca depois de perder o escudo.
         bool visivel = !Invencivel || Mathf.FloorToInt(Time.time * 10f) % 2 == 0;
@@ -494,9 +508,26 @@ public class PlayerController : MonoBehaviour
     public void MudarFaixa(int direcao)
     {
         int novaFaixa = Mathf.Clamp(FaixaAtual + direcao, 0, quantidadeFaixas - 1);
-        if (novaFaixa == FaixaAtual) return;
+        if (novaFaixa == FaixaAtual)
+        {
+            if (direcao != 0) RegistrarBatidaNaLateral();
+            return;
+        }
         FaixaAtual = novaFaixa;
+        GameManager.Instancia?.SomDeMovimentoLateral();
         if (visualSolarRaiz != null && !NoChao) tempoSquash = 0f;
+    }
+
+    void RegistrarBatidaNaLateral()
+    {
+        GameManager.Instancia?.SomDeImpacto();
+        CameraFollow.Tremer(0.12f, 0.12f);
+        batidasNaLateral++;
+        if (batidasNaLateral < 2) return;
+
+        batidasNaLateral = 0;
+        if (ReceberDano(20f))
+            GameplayHud.Avisar("BATIDA NA LATERAL!", "o Sol perdeu 20% de vida", new Color(1f, 0.38f, 0.2f), 1.8f);
     }
 
     /// <summary>Ajusta a quantidade de faixas da pista preservando o alinhamento espacial X do Sol.</summary>
@@ -565,6 +596,7 @@ public class PlayerController : MonoBehaviour
 
     public void Deslizar()
     {
+        GameManager.Instancia?.SomDeMovimentoVertical();
         if (NoChao) IniciarDeslize();
         else
         {
@@ -625,6 +657,54 @@ public class PlayerController : MonoBehaviour
     void LateUpdate()
     {
         if (visualSolar && visualSolarRaiz != null) AtualizarBrilhoSolar();
+    }
+
+    void AtualizarCaixaDeColisao()
+    {
+        if (colisorCaixa == null) return;
+        Bounds limites = Limites;
+        Vector3 escala = transform.lossyScale;
+        colisorCaixa.center = transform.InverseTransformPoint(limites.center);
+        colisorCaixa.size = new Vector3(
+            limites.size.x / Mathf.Max(0.001f, Mathf.Abs(escala.x)),
+            limites.size.y / Mathf.Max(0.001f, Mathf.Abs(escala.y)),
+            limites.size.z / Mathf.Max(0.001f, Mathf.Abs(escala.z)));
+    }
+
+    public void BloquearAvanco(float limiteZ)
+    {
+        Vector3 p = transform.position;
+        float zSeguro = limiteZ - Limites.extents.z - 0.02f;
+        if (p.z <= zSeguro) return;
+        p.z = zSeguro;
+        transform.position = p;
+        posicaoAnterior = p;
+        AtualizarCaixaDeColisao();
+    }
+
+    public void BloquearMovimentoLateral(float limiteX)
+    {
+        Vector3 p = transform.position;
+        p.x = limiteX;
+        velocidadeLateralSuavizada = 0f;
+        transform.position = p;
+        posicaoAnterior = p;
+        AtualizarCaixaDeColisao();
+    }
+
+    public void DesviarParaFaixa(int faixa, bool teletransportar)
+    {
+        FaixaAtual = Mathf.Clamp(faixa, 0, quantidadeFaixas - 1);
+        velocidadeLateralSuavizada = 0f;
+        if (teletransportar)
+        {
+            Vector3 p = transform.position;
+            p.x = PosicaoXDaFaixa(FaixaAtual);
+            transform.position = p;
+            posicaoAnterior = p;
+            AtualizarCaixaDeColisao();
+        }
+        GameManager.Instancia?.SomDeMovimentoLateral();
     }
 
     /// <summary>Posição X do centro de uma faixa (a pista é centrada em X = 0).</summary>

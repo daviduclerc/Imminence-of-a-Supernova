@@ -51,10 +51,6 @@ public class TrackItem : MonoBehaviour
     [HideInInspector] public float fase;
     /// <summary>Já deu o bônus de travessia (paredes de cor).</summary>
     [HideInInspector] public bool atravessado;
-    [HideInInspector] public bool meteoroCaindo;
-    [HideInInspector] public float alturaAlvoMeteoro = 0.55f;
-    [HideInInspector] public float velocidadeQuedaMeteoro = 8f;
-
     [HideInInspector] public PolyhedronHitShape formaPoliedro;
 
     // Curvatura do horizonte: quanto o ObstacleSpawner desceu e inclinou o objeto neste quadro
