@@ -108,6 +108,10 @@ Packages/packages-lock.json linguist-generated
 *.wav                   lfs
 *.xm                    lfs
 
+# Keep the game's audio files in Git so GitHub source ZIPs contain the media,
+# not LFS pointer files.
+Assets/Resources/Audio/** -filter -diff -merge -text
+
 # Video
 *.asf                   lfs
 *.avi                   lfs
