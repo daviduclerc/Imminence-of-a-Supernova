@@ -162,10 +162,20 @@ public static class Visual
     {
         if (materialBase == null)
         {
-            // Pega o material padrão do pipeline de renderização em uso.
-            GameObject temp = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            materialBase = temp.GetComponent<Renderer>().sharedMaterial;
-            Object.Destroy(temp);
+            // Materiais criados em runtime precisam usar o shader do URP explicitamente.
+            // O material padrão de CreatePrimitive pode ser o Standard e fica rosa no URP.
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) shader = Shader.Find("Standard");
+            if (shader == null) shader = Shader.Find("Unlit/Color");
+
+            if (shader != null)
+                materialBase = new Material(shader) { name = "Material base URP do jogo" };
+            else
+            {
+                GameObject temp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                materialBase = temp.GetComponent<Renderer>().sharedMaterial;
+                Object.Destroy(temp);
+            }
         }
 
         Material m = new Material(materialBase);
