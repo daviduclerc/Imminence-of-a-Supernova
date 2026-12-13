@@ -60,6 +60,7 @@ public class GameManager : MonoBehaviour
     public float Dificuldade => Mathf.InverseLerp(velocidadeInicial, velocidadeMaxima, Velocidade);
 
     static bool abrirHistoricoAoCarregar;
+    const string ChaveResetDadosLegados = "DadosProgressoZeradosV1";
     bool carregandoCena;
     bool progressoSalvo;
     HistoricoPartidas historico;
@@ -151,6 +152,22 @@ public class GameManager : MonoBehaviour
         return true;
     }
 
+    static void ZerarProgressoSalvoUmaVez()
+    {
+        if (PlayerPrefs.GetInt(ChaveResetDadosLegados, 0) == 1) return;
+
+        PlayerPrefs.DeleteKey("Recorde");
+        PlayerPrefs.DeleteKey("MoedasTotal");
+        PlayerPrefs.DeleteKey("HistoricoPartidasV1");
+        PlayerPrefs.DeleteKey("UltimaPontuacao");
+        PlayerPrefs.DeleteKey("UltimasMoedas");
+        PlayerPrefs.DeleteKey("UltimasOndas");
+        PlayerPrefs.DeleteKey("UltimasRaids");
+        PlayerPrefs.DeleteKey("UltimoResultado");
+        PlayerPrefs.SetInt(ChaveResetDadosLegados, 1);
+        PlayerPrefs.Save();
+    }
+
     void Awake()
     {
         Instancia = this;
@@ -169,6 +186,7 @@ public class GameManager : MonoBehaviour
         Velocidade = velocidadeInicialAtual;
         impulsoSuave = velocidadeImpulso = 0f;
         Estabilidade = 100f;
+        ZerarProgressoSalvoUmaVez();
         Recorde = PlayerPrefs.GetInt("Recorde", 0);
         MoedasTotal = PlayerPrefs.GetInt("MoedasTotal", 0);
         historico = HistoricoPartidas.Carregar();
