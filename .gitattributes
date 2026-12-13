@@ -185,6 +185,7 @@ Assets/Resources/Gameplay/AtomCoin1.png         -filter binary
 Assets/Resources/Gameplay/AtomCoin2.png         -filter binary
 Assets/Resources/Gameplay/AtomCoin3.png         -filter binary
 Assets/Resources/Menu/EclipseBackground.png    -filter binary
+Assets/Resources/Menu/GameIcon.png              -filter binary
 Assets/Resources/Menu/MenuBackground.png       -filter binary
 Assets/Resources/Referencia/ReferenciaVisual.png -filter binary
 Assets/Resources/Sol3D/Fotosfera.png            -filter binary
