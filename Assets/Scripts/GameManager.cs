@@ -85,7 +85,7 @@ public class GameManager : MonoBehaviour
     AudioSource audioFonte, audioMeteoros, audioOndaMeteoros;
     AudioSource audioTrilhaA, audioTrilhaB, trilhaAtual;
     Coroutine transicaoTrilha;
-    float volumeMusica = 0.8f;
+    float volumeMusica = 1f;
     public static float VolumeEfeitos { get; private set; } = 1f;
     AudioClip somMoeda, somPulo, somBatida, somBonus, somCor, somTiro, somGravidade, somEstilingue, somTravessia, somPortal;
     AudioClip somMeteoro, somOndaMeteoro, somMorteSol, somExplosaoMeteoro, somExplosaoSolar;
@@ -177,7 +177,7 @@ public class GameManager : MonoBehaviour
         abrirHistoricoAoCarregar = false;
 
         VolumeEfeitos = Mathf.Clamp01(PlayerPrefs.GetFloat("VolumeEfeitos", 1f));
-        volumeMusica = Mathf.Clamp01(PlayerPrefs.GetFloat("VolumeMusica", 0.8f));
+        volumeMusica = Mathf.Clamp01(PlayerPrefs.GetFloat("VolumeMusica", 1f));
         audioFonte = gameObject.AddComponent<AudioSource>();
         audioFonte.playOnAwake = false;
         audioFonte.volume = VolumeEfeitos;

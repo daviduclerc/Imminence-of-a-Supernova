@@ -62,7 +62,7 @@ public sealed class PauseMenuUI : MonoBehaviour
         textoVolumeMusica.rectTransform.sizeDelta = new Vector2(360f, 26f);
         volumeMusica = CriarSlider("Volume da música");
         volumeMusica.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, 78f);
-        volumeMusica.SetValueWithoutNotify(Mathf.Clamp01(PlayerPrefs.GetFloat("VolumeMusica", 0.8f)));
+        volumeMusica.SetValueWithoutNotify(Mathf.Clamp01(PlayerPrefs.GetFloat("VolumeMusica", 1f)));
         AtualizarTextoVolumeMusica(volumeMusica.value);
         volumeMusica.onValueChanged.AddListener(AplicarVolumeMusica);
 

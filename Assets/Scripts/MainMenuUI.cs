@@ -143,7 +143,7 @@ public sealed class MainMenuUI : MonoBehaviour
 
         volumeMusicaTexto = Texto("", cartao, 19, Color.white);
         volumeMusica = CriarSlider(cartao, "Volume da música");
-        volumeMusica.SetValueWithoutNotify(Mathf.Clamp01(PlayerPrefs.GetFloat("VolumeMusica", 0.8f)));
+        volumeMusica.SetValueWithoutNotify(Mathf.Clamp01(PlayerPrefs.GetFloat("VolumeMusica", 1f)));
         jogo.DefinirVolumeMusica(volumeMusica.value);
         volumeMusica.onValueChanged.AddListener(AplicarVolumeMusica);
         volumeMusicaTexto.text = "VOLUME DA MÚSICA  " + Mathf.RoundToInt(volumeMusica.value * 100) + "%";
